@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bass-tutorial-v3';
+const CACHE_NAME = 'bass-tutorial-v4';
 
 const PRECACHE_URLS = [
   './',

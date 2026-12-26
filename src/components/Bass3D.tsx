@@ -1,6 +1,6 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Html, Lightformer, OrbitControls } from '@react-three/drei';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type {
@@ -65,8 +65,8 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     name: 'ペグ（糸巻き）',
     english: 'TUNING PEGS',
     position: [-4.87, 0.78, 0.12],
-    labelPosition: [-4.87, 1.24, 0.24],
-    focusCamera: { pos: [-4.85, 0.75, 3.6], target: [-4.85, 0.35, 0.08] },
+    labelPosition: [-4.72, 1.24, 0.24],
+    focusCamera: { pos: [-4.85, 0.85, 3.8], target: [-4.85, 0.45, 0.08] },
     summary: '弦の張り具合を調整して音程を合わせるパーツ。4弦それぞれに1つずつ付いています。',
     tip: 'チューニングするときは、少しずつ回して音を合わせます。',
   },
@@ -559,9 +559,8 @@ function FenderJazzBassModel({
   showPartHotspots = false,
   discoveredPartIds = [],
   selectedPartId = null,
-  onSelectPart,
   onFretClick,
-}: Omit<Bass3DProps, 'cameraPreset' | 'className'>) {
+}: Omit<Bass3DProps, 'cameraPreset' | 'className' | 'onSelectPart'>) {
   const bodyGeom = useMemo(() => createJazzBassBodyGeometry(), []);
   const pickguardGeom = useMemo(() => createPickguardGeometry(), []);
   const controlPlateGeom = useMemo(() => createControlPlateGeometry(), []);
@@ -768,26 +767,26 @@ function FenderJazzBassModel({
           {/* 表面ブッシング（リング） */}
           <mesh position={[0, 0, -0.01]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.072, 0.078, 0.024, 16]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.95} roughness={0.14} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.78} roughness={0.24} />
           </mesh>
           {/* ポスト（弦を巻く軸） */}
           <mesh position={[0, 0, 0.065]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.046, 0.054, 0.16, 16]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.95} roughness={0.14} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.78} roughness={0.24} />
           </mesh>
           {/* 裏面ペグプレート＆ギアベース */}
           <mesh position={[0, -0.02, -0.21]}>
             <boxGeometry args={[0.2, 0.24, 0.036]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.92} roughness={0.18} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.78} roughness={0.26} />
           </mesh>
           {/* つまみ軸（ヘッド上端からしっかり突き出す） */}
           <mesh position={[0, 0.24, -0.14]}>
             <cylinderGeometry args={[0.028, 0.032, 0.34, 12]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.94} roughness={0.15} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.76} roughness={0.26} />
           </mesh>
           {/* クローバーペグつまみ（上側に出る羽） */}
           <mesh geometry={cloverKeyGeom} position={[0, 0.48, -0.14]}>
-            <meshStandardMaterial color={hardwareColor} metalness={0.94} roughness={0.14} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.74} roughness={0.28} />
           </mesh>
         </group>
       ))}
@@ -831,7 +830,7 @@ function FenderJazzBassModel({
           })
         )}
 
-      {/* ======== 10. 押さえるフレットの発光マーカー＋指番号バッジ ======== */}
+      {/* ======== 10. 押さえるフレットの発光マーカー ======== */}
       {highlights.map((hl, idx) => {
         const cx = getFretCenterX(hl.fret);
         const cy = getStringYAtX(hl.string, Math.max(NUT_X, cx));
@@ -840,8 +839,6 @@ function FenderJazzBassModel({
         const color = hl.color ?? (hl.fret === 0 ? strMeta.color : fingerMeta.color);
         const isDenseScale = highlights.length > 6;
         const scale = isDenseScale ? (hl.isCurrent ? 0.95 : 0.72) : hl.isCurrent ? 1.2 : 0.92;
-        const badgeText =
-          hl.label ?? (hl.fret === 0 ? '開放(0)' : `F${hl.fret}·指${hl.finger}`);
 
         return (
           <group key={`hl-${hl.string}-${hl.fret}-${idx}`} position={[cx, cy, 0.195]}>
@@ -855,30 +852,11 @@ function FenderJazzBassModel({
               <circleGeometry args={[0.072, 24]} />
               <meshBasicMaterial color={color} transparent opacity={hl.isCurrent ? 0.88 : 0.45} />
             </mesh>
-            {/* 読みやすい指番号・フレットバッジ（スケール表示時はルート音のみラベル表示で見やすく） */}
-            {(!isDenseScale || hl.isCurrent) && (
-              <Html center distanceFactor={6.8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-                <div
-                  className="flex items-center justify-center rounded-full font-mono font-bold shadow-lg whitespace-nowrap select-none"
-                  style={{
-                    backgroundColor: hl.isCurrent ? color : 'rgba(15, 23, 42, 0.9)',
-                    color: hl.isCurrent ? '#070A10' : color,
-                    border: `2px solid ${color}`,
-                    padding: isDenseScale ? '1px 5px' : hl.fret === 0 ? '2px 7px' : '2px 6px',
-                    fontSize: isDenseScale ? '10px' : hl.isCurrent ? '12px' : '10px',
-                    boxShadow: hl.isCurrent ? `0 0 18px ${color}` : 'none',
-                    transform: hl.isCurrent ? 'scale(1.12)' : 'scale(0.95)',
-                  }}
-                >
-                  {badgeText}
-                </div>
-              </Html>
-            )}
           </group>
         );
       })}
 
-      {/* ======== 11. World 0-1 用インタラクティブパーツ探索ピン ======== */}
+      {/* ======== 11. World 0-1 用インタラクティブパーツ探索アンカー＆引き出し線 ======== */}
       {showPartHotspots &&
         BASS_PART_HOTSPOTS.map((part) => {
           const isFound = discoveredPartIds.includes(part.id);
@@ -908,31 +886,83 @@ function FenderJazzBassModel({
                   <meshBasicMaterial color={pinColor} transparent opacity={0.7} />
                 </mesh>
               )}
-              <Html
-                position={part.labelPosition}
-                center
-                zIndexRange={[20, 0]}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectPart?.(part)}
-                  className={`group flex items-center gap-1 rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shadow-xl border touch-none ${
-                    isSelected
-                      ? 'bg-cyan-400 text-slate-950 border-white scale-110 shadow-cyan-400/50'
-                      : isFound
-                        ? 'bg-emerald-500/90 text-slate-950 border-emerald-200 hover:scale-105'
-                        : 'bg-slate-900/90 text-cyan-300 border-cyan-400/80 hover:bg-cyan-400 hover:text-slate-950 animate-pulse'
-                  }`}
-                >
-                  <span className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-current" />
-                  {isFound ? `✓ ${part.name}` : `? ${part.name}`}
-                </button>
-              </Html>
             </group>
           );
         })}
     </group>
   );
+}
+
+interface ProjectedOverlayItem {
+  key: string;
+  position: [number, number, number];
+  distanceFactor?: number;
+  zRange: [number, number];
+}
+
+function OverlayProjector({
+  items,
+  overlayRefs,
+}: {
+  items: ProjectedOverlayItem[];
+  overlayRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
+}) {
+  const { camera, size } = useThree();
+  const tmpPos = useMemo(() => new THREE.Vector3(), []);
+  const tmpCamPos = useMemo(() => new THREE.Vector3(), []);
+  const tmpCamDir = useMemo(() => new THREE.Vector3(), []);
+  const tmpDelta = useMemo(() => new THREE.Vector3(), []);
+
+  const projectAll = useCallback(() => {
+    camera.updateMatrixWorld();
+    camera.getWorldPosition(tmpCamPos);
+    camera.getWorldDirection(tmpCamDir);
+
+    for (const item of items) {
+      const el = overlayRefs.current.get(item.key);
+      if (!el) continue;
+
+      tmpPos.set(item.position[0], item.position[1], item.position[2]);
+      const isBehind = tmpDelta.subVectors(tmpPos, tmpCamPos).dot(tmpCamDir) <= 0;
+      if (isBehind) {
+        el.style.visibility = 'hidden';
+        continue;
+      }
+
+      const dist = tmpPos.distanceTo(tmpCamPos);
+      tmpPos.project(camera);
+
+      const sx = (tmpPos.x * 0.5 + 0.5) * size.width;
+      const sy = (-tmpPos.y * 0.5 + 0.5) * size.height;
+
+      let scale = 1;
+      if (item.distanceFactor && camera instanceof THREE.PerspectiveCamera) {
+        const vFOV = (camera.fov * Math.PI) / 180;
+        const rawScale = item.distanceFactor / (2 * Math.tan(vFOV / 2) * Math.max(0.5, dist));
+        scale = THREE.MathUtils.clamp(rawScale, 0.65, 1.35);
+      }
+
+      const [zMax, zMin] = item.zRange;
+      const depthRatio = THREE.MathUtils.clamp(
+        (dist - camera.near) / Math.max(0.001, camera.far - camera.near),
+        0,
+        1
+      );
+      el.style.zIndex = String(Math.round(zMax + (zMin - zMax) * depthRatio));
+      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(${scale})`;
+      el.style.visibility = 'visible';
+    }
+  }, [camera, size, items, overlayRefs, tmpPos, tmpCamPos, tmpCamDir, tmpDelta]);
+
+  useLayoutEffect(() => {
+    projectAll();
+  }, [projectAll]);
+
+  useFrame(() => {
+    projectAll();
+  });
+
+  return null;
 }
 
 export const Bass3D: React.FC<Bass3DProps> = ({
@@ -941,15 +971,57 @@ export const Bass3D: React.FC<Bass3DProps> = ({
   cameraPreset,
   cameraResetKey = 0,
   focusPoint = null,
-  highlights,
+  highlights = [],
   vibratingStrings,
-  showPartHotspots,
-  discoveredPartIds,
-  selectedPartId,
+  showPartHotspots = false,
+  discoveredPartIds = [],
+  selectedPartId = null,
   onSelectPart,
   onFretClick,
   className = '',
 }) => {
+  const overlayRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const registerOverlay = useCallback((key: string, el: HTMLDivElement | null) => {
+    if (el) overlayRefs.current.set(key, el);
+    else overlayRefs.current.delete(key);
+  }, []);
+
+  const isDenseScale = highlights.length > 6;
+
+  const visibleHighlights = useMemo(
+    () =>
+      highlights
+        .map((hl, idx) => {
+          const cx = getFretCenterX(hl.fret);
+          const cy = getStringYAtX(hl.string, Math.max(NUT_X, cx));
+          return { hl, idx, key: `hl-${hl.string}-${hl.fret}-${idx}`, cx, cy };
+        })
+        .filter(({ hl }) => !isDenseScale || hl.isCurrent),
+    [highlights, isDenseScale]
+  );
+
+  const projectedItems = useMemo<ProjectedOverlayItem[]>(() => {
+    const list: ProjectedOverlayItem[] = [];
+    for (const item of visibleHighlights) {
+      list.push({
+        key: item.key,
+        position: [item.cx, item.cy, 0.195],
+        distanceFactor: 6.8,
+        zRange: [10, 1],
+      });
+    }
+    if (showPartHotspots) {
+      for (const part of BASS_PART_HOTSPOTS) {
+        list.push({
+          key: `part-${part.id}`,
+          position: part.labelPosition,
+          zRange: [20, 11],
+        });
+      }
+    }
+    return list;
+  }, [visibleHighlights, showPartHotspots]);
+
   return (
     <div className={`relative w-full h-full select-none touch-none ${className}`}>
       <Canvas
@@ -1005,12 +1077,78 @@ export const Bass3D: React.FC<Bass3DProps> = ({
           showPartHotspots={showPartHotspots}
           discoveredPartIds={discoveredPartIds}
           selectedPartId={selectedPartId}
-          onSelectPart={onSelectPart}
           onFretClick={onFretClick}
         />
 
         <CameraRig preset={cameraPreset} resetKey={cameraResetKey} focusPoint={focusPoint} />
+        <OverlayProjector items={projectedItems} overlayRefs={overlayRefs} />
       </Canvas>
+
+      {/* 3D座標連動DOMオーバーレイ（React 19ネイティブ描画・drei Htmlのレース条件を回避） */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {visibleHighlights.map(({ hl, key }) => {
+          const strMeta = BASS_STRINGS[hl.string];
+          const fingerMeta = FINGER_META[hl.finger];
+          const color = hl.color ?? (hl.fret === 0 ? strMeta.color : fingerMeta.color);
+          const badgeText =
+            hl.label ?? (hl.fret === 0 ? '開放(0)' : `F${hl.fret}·指${hl.finger}`);
+
+          return (
+            <div
+              key={key}
+              ref={(el) => registerOverlay(key, el)}
+              className="pointer-events-none absolute top-0 left-0 will-change-transform"
+              style={{ visibility: 'hidden' }}
+            >
+              <div
+                className="flex items-center justify-center rounded-full font-mono font-bold shadow-lg whitespace-nowrap select-none"
+                style={{
+                  backgroundColor: hl.isCurrent ? color : 'rgba(15, 23, 42, 0.9)',
+                  color: hl.isCurrent ? '#070A10' : color,
+                  border: `2px solid ${color}`,
+                  padding: isDenseScale ? '1px 5px' : hl.fret === 0 ? '2px 7px' : '2px 6px',
+                  fontSize: isDenseScale ? '10px' : hl.isCurrent ? '12px' : '10px',
+                  boxShadow: hl.isCurrent ? `0 0 18px ${color}` : 'none',
+                  transform: hl.isCurrent ? 'scale(1.12)' : 'scale(0.95)',
+                }}
+              >
+                {badgeText}
+              </div>
+            </div>
+          );
+        })}
+
+        {showPartHotspots &&
+          BASS_PART_HOTSPOTS.map((part) => {
+            const key = `part-${part.id}`;
+            const isFound = discoveredPartIds.includes(part.id);
+            const isSelected = selectedPartId === part.id;
+
+            return (
+              <div
+                key={key}
+                ref={(el) => registerOverlay(key, el)}
+                className="pointer-events-auto absolute top-0 left-0 will-change-transform"
+                style={{ visibility: 'hidden' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectPart?.(part)}
+                  className={`group flex items-center gap-1 rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shadow-xl border touch-none ${
+                    isSelected
+                      ? 'bg-cyan-400 text-slate-950 border-white scale-110 shadow-cyan-400/50'
+                      : isFound
+                        ? 'bg-emerald-500/90 text-slate-950 border-emerald-200 hover:scale-105'
+                        : 'bg-slate-900/90 text-cyan-300 border-cyan-400/80 hover:bg-cyan-400 hover:text-slate-950 animate-pulse'
+                  }`}
+                >
+                  <span className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-current" />
+                  {isFound ? `✓ ${part.name}` : `? ${part.name}`}
+                </button>
+              </div>
+            );
+          })}
+      </div>
     </div>
   );
 };
