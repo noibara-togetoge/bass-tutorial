@@ -38,20 +38,16 @@ export const WORLDS: WorldDef[] = [
     code: 'WORLD 4',
     title: 'プロっぽく魅せる表現テクニック',
     subtitle: 'ハンマリング・スライド・ゴーストノート・フィルイン',
-    description: '曲のつなぎ目を彩る「フィルイン（オカズ）」やゴーストノートで一気に上級者の響きへ。（Phase 2で追加予定）',
+    description: 'ハンマリングやスライドの滑らかな繋ぎ、ゴーストノートの跳ね感、曲のつなぎ目を彩るフィルインで一気に上級者の響きへ！',
     accentColor: '#A855F7',
-    locked: true,
-    comingSoonLabel: 'Phase 2 拡張予定',
   },
   {
     id: 5,
     code: 'WORLD 5',
     title: '見せ場＆ソロ解禁（上級）',
     subtitle: 'スラップ入門・ペンタトニック・ミニベースソロ・フリージャム',
-    description: '親指で叩くド派手なスラップ奏法と、ベースが主役になるミニ・ベースソロに挑戦！（Phase 2で追加予定）',
+    description: '親指で叩くド派手なスラップ＆プル、心が震えるミニ・ベースソロ、そして自由自在に弾き倒すフリージャム・スタジオを解禁！',
     accentColor: '#F43F5E',
-    locked: true,
-    comingSoonLabel: 'Phase 2 拡張予定',
   },
 ];
 
@@ -62,7 +58,12 @@ function n(
   fret: number,
   finger: FingerNumber,
   duration = 1,
-  opts?: { rightHand?: RightHandFinger; technique?: NoteTechnique; label?: string }
+  opts?: {
+    rightHand?: RightHandFinger;
+    technique?: NoteTechnique;
+    slideFromFret?: number;
+    label?: string;
+  }
 ): NoteEvent {
   noteSeq += 1;
   return {
@@ -74,6 +75,7 @@ function n(
     finger,
     rightHand: opts?.rightHand,
     technique: opts?.technique ?? 'normal',
+    slideFromFret: opts?.slideFromFret,
     label: opts?.label,
   };
 }
@@ -457,6 +459,366 @@ function buildWorld3FinalBoss(): NoteEvent[] {
   return out;
 }
 
+// ================= WORLD 4 ビルダー =================
+function buildWorld4HammerPull(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // Bar 1: 4弦で開放→2Fハンマリング、3F→2Fプリングの基礎
+  out.push(n(0, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'E' }));
+  out.push(n(0.5, 4, 2, 1, 0.9, { technique: 'hammer', label: 'H' }));
+  out.push(n(1.5, 4, 0, 0, 0.45, { rightHand: 'M' }));
+  out.push(n(2, 4, 3, 2, 0.45, { rightHand: 'I', label: 'G' }));
+  out.push(n(2.5, 4, 2, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(3, 4, 0, 0, 0.9, { technique: 'pull', label: 'P' }));
+
+  // Bar 2: 3弦で同じレガートを実践
+  out.push(n(4, 3, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'A' }));
+  out.push(n(4.5, 3, 2, 1, 0.9, { technique: 'hammer', label: 'H' }));
+  out.push(n(5.5, 3, 0, 0, 0.45, { rightHand: 'M' }));
+  out.push(n(6, 3, 3, 2, 0.45, { rightHand: 'I', label: 'C' }));
+  out.push(n(6.5, 3, 2, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(7, 3, 0, 0, 0.9, { technique: 'pull', label: 'P' }));
+
+  // Bar 3: 定番ロック・ハンマリングリフ（Em）
+  out.push(n(8, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'Em' }));
+  out.push(n(8.5, 4, 0, 0, 0.45, { rightHand: 'M' }));
+  out.push(n(9, 3, 0, 0, 0.45, { rightHand: 'I' }));
+  out.push(n(9.5, 3, 2, 1, 0.85, { technique: 'hammer', label: 'H' }));
+  out.push(n(10.5, 2, 0, 0, 0.45, { rightHand: 'M' }));
+  out.push(n(11, 2, 2, 1, 0.85, { technique: 'hammer', label: 'H' }));
+
+  // Bar 4: 高音からの気持ちいいプリング下降→着地
+  out.push(n(12, 2, 2, 1, 0.45, { rightHand: 'I', technique: 'accent' }));
+  out.push(n(12.5, 2, 0, 0, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(13, 3, 2, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(13.5, 3, 0, 0, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(14, 4, 3, 2, 0.45, { rightHand: 'I' }));
+  out.push(n(14.5, 4, 0, 0, 1.3, { technique: 'pull', label: 'E!' }));
+
+  return out;
+}
+
+function buildWorld4Slide(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // Bar 1: G(3F) -> A(5F) -> B(7F) 上昇スライド
+  out.push(n(0, 4, 3, 1, 0.9, { rightHand: 'I', technique: 'accent', label: 'G' }));
+  out.push(n(1, 4, 5, 1, 0.9, { technique: 'slide', slideFromFret: 3, label: '3→5' }));
+  out.push(n(2, 4, 5, 1, 0.9, { rightHand: 'M', label: 'A' }));
+  out.push(n(3, 4, 7, 3, 0.9, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+
+  // Bar 2: 3弦スライド（C→D→E）＆戻りスライド
+  out.push(n(4, 3, 3, 1, 0.9, { rightHand: 'I', technique: 'accent', label: 'C' }));
+  out.push(n(5, 3, 5, 1, 0.9, { technique: 'slide', slideFromFret: 3, label: '3→5' }));
+  out.push(n(6, 3, 7, 3, 0.9, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+  out.push(n(7, 3, 5, 1, 0.9, { technique: 'slide', slideFromFret: 7, label: '7→5' }));
+
+  // Bar 3: J-POP定番 8分スライド・ベースライン
+  out.push(n(8, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'Em' }));
+  out.push(n(8.5, 4, 0, 0, 0.45, { rightHand: 'M' }));
+  out.push(n(9, 4, 3, 1, 0.45, { rightHand: 'I', label: 'G' }));
+  out.push(n(9.5, 4, 5, 1, 0.85, { technique: 'slide', slideFromFret: 3, label: 'SLIDE' }));
+  out.push(n(10.5, 3, 5, 1, 0.45, { rightHand: 'M', label: 'D' }));
+  out.push(n(11, 3, 7, 3, 0.85, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+
+  // Bar 4: 2弦からの華麗なハイポジション・スライド決め
+  out.push(n(12, 2, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'G' }));
+  out.push(n(12.5, 2, 7, 3, 0.9, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+  out.push(n(13.5, 2, 5, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(14, 3, 7, 3, 0.45, { rightHand: 'I' }));
+  out.push(n(14.5, 3, 5, 1, 0.45, { technique: 'slide', slideFromFret: 7 }));
+  out.push(n(15, 4, 0, 0, 0.9, { rightHand: 'M', technique: 'accent', label: 'E' }));
+
+  return out;
+}
+
+function buildWorld4GhostFunk(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // ゴーストノート（×）で裏拍にバウンスを作るファンキーな4小節
+  for (let rep = 0; rep < 2; rep++) {
+    const o = rep * 8;
+    // Bar 1 / 3: Em ゴースト・グルーヴ
+    out.push(n(o + 0, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'Em' }));
+    out.push(n(o + 0.5, 4, 0, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+    out.push(n(o + 1, 4, 0, 0, 0.45, { rightHand: 'I' }));
+    out.push(n(o + 1.5, 2, 2, 1, 0.45, { rightHand: 'M', label: 'E Oct' }));
+    out.push(n(o + 2, 4, 0, 1, 0.35, { rightHand: 'I', technique: 'ghost' }));
+    out.push(n(o + 2.5, 4, 3, 2, 0.45, { rightHand: 'M', label: 'G' }));
+    out.push(n(o + 3, 3, 2, 1, 0.45, { rightHand: 'I', label: 'B' }));
+    out.push(n(o + 3.5, 3, 2, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+
+    // Bar 2 / 4: A7 -> G -> E 跳ねパターン
+    out.push(n(o + 4, 4, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'A7' }));
+    out.push(n(o + 4.5, 4, 5, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+    out.push(n(o + 5, 2, 7, 4, 0.45, { rightHand: 'I', label: 'A Oct' }));
+    out.push(n(o + 5.5, 4, 5, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+    out.push(n(o + 6, 4, 3, 1, 0.45, { rightHand: 'I', label: 'G' }));
+    out.push(n(o + 6.5, 4, 3, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+    out.push(n(o + 7, 4, 2, 1, 0.45, { rightHand: 'I' }));
+    out.push(n(o + 7.5, 4, 3, 2, 0.45, { rightHand: 'M' }));
+  }
+  return out;
+}
+
+function buildWorld4BossFillIn(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // WORLD 4 ボス：ハンマリング・スライド・ゴーストノート・華麗なフィルイン総動員（8小節 = 32拍）
+  // Bar 1: Em ファンキーグルーヴ
+  out.push(n(0, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'Em' }));
+  out.push(n(0.5, 4, 0, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(1, 4, 0, 0, 0.45, { rightHand: 'I' }));
+  out.push(n(1.5, 4, 2, 1, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(2, 3, 2, 1, 0.85, { rightHand: 'M', label: 'B' }));
+  out.push(n(3, 4, 3, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(3.5, 4, 5, 1, 0.45, { technique: 'slide', slideFromFret: 3, label: '3→5' }));
+
+  // Bar 2: C -> D スライド推進
+  out.push(n(4, 3, 3, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'C' }));
+  out.push(n(4.5, 3, 3, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(5, 1, 5, 4, 0.45, { rightHand: 'I', label: 'Oct' }));
+  out.push(n(5.5, 3, 3, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(6, 3, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'D' }));
+  out.push(n(6.5, 3, 7, 3, 0.45, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+  out.push(n(7, 2, 5, 1, 0.85, { rightHand: 'M' }));
+
+  // Bar 3: Em オクターブ＆ゴースト
+  out.push(n(8, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'Em' }));
+  out.push(n(8.5, 4, 0, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(9, 2, 2, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(9.5, 4, 0, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(10, 4, 3, 2, 0.45, { rightHand: 'I', label: 'G' }));
+  out.push(n(10.5, 4, 5, 4, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(11, 3, 5, 1, 0.85, { rightHand: 'M' }));
+
+  // Bar 4: ★プロ仕様 フィルイン①（高音駆け上がり＆スライド）
+  out.push(n(12, 3, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'FILL!' }));
+  out.push(n(12.5, 3, 7, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(13, 2, 5, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(13.5, 2, 7, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(14, 1, 7, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(14.5, 1, 9, 3, 0.45, { technique: 'slide', slideFromFret: 7, label: '7→9' }));
+  out.push(n(15, 1, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(15.5, 2, 7, 3, 0.45, { rightHand: 'M' }));
+
+  // Bar 5: 2周目 G -> A グルーヴ
+  out.push(n(16, 4, 3, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'G' }));
+  out.push(n(16.5, 4, 3, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(17, 2, 5, 4, 0.45, { rightHand: 'I' }));
+  out.push(n(17.5, 4, 3, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(18, 4, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'A' }));
+  out.push(n(18.5, 4, 7, 3, 0.45, { technique: 'slide', slideFromFret: 5, label: '5→7' }));
+  out.push(n(19, 3, 5, 1, 0.85, { rightHand: 'M' }));
+
+  // Bar 6: C -> B7 緊張感
+  out.push(n(20, 3, 3, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'C' }));
+  out.push(n(20.5, 3, 3, 1, 0.35, { rightHand: 'M', technique: 'ghost' }));
+  out.push(n(21, 3, 3, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(21.5, 3, 5, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(22, 3, 2, 1, 0.45, { rightHand: 'M', technique: 'accent', label: 'B7' }));
+  out.push(n(22.5, 3, 2, 1, 0.35, { rightHand: 'I', technique: 'ghost' }));
+  out.push(n(23, 2, 4, 4, 0.85, { rightHand: 'M' }));
+
+  // Bar 7: ★プロ仕様 フィルイン②（1弦9Fからの華麗な下降）
+  out.push(n(24, 1, 9, 3, 0.45, { rightHand: 'I', technique: 'accent', label: 'FILL 2!' }));
+  out.push(n(24.5, 1, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(25, 2, 9, 3, 0.45, { rightHand: 'M' }));
+  out.push(n(25.5, 2, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(26, 2, 5, 1, 0.45, { technique: 'slide', slideFromFret: 7, label: '7→5' }));
+  out.push(n(26.5, 3, 7, 3, 0.45, { rightHand: 'I' }));
+  out.push(n(27, 3, 5, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(27.5, 4, 7, 3, 0.45, { rightHand: 'M' }));
+
+  // Bar 8: 決めエンディング！
+  out.push(n(28, 4, 5, 1, 0.45, { rightHand: 'I', label: 'A' }));
+  out.push(n(28.5, 4, 3, 1, 0.45, { technique: 'slide', slideFromFret: 5 }));
+  out.push(n(29, 4, 0, 0, 0.45, { rightHand: 'M', technique: 'accent', label: 'E!' }));
+  out.push(n(29.5, 4, 0, 1, 0.35, { rightHand: 'I', technique: 'mute', label: 'ッ!' }));
+  out.push(n(30, 4, 0, 0, 1.8, { rightHand: 'M', technique: 'accent', label: 'PRO!' }));
+
+  return out;
+}
+
+// ================= WORLD 5 ビルダー =================
+function buildWorld5SlapThumb(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // 親指サムピング基礎：4弦(E)と3弦(A)をバチンと叩く！
+  for (let rep = 0; rep < 2; rep++) {
+    const o = rep * 8;
+    // Bar 1: 4弦Eサムピング＋ゴースト
+    out.push(n(o + 0, 4, 0, 0, 0.7, { rightHand: 'T', technique: 'slap', label: 'SLAP E' }));
+    out.push(n(o + 1, 4, 0, 0, 0.7, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(o + 2, 4, 0, 1, 0.35, { rightHand: 'T', technique: 'ghost', label: '×' }));
+    out.push(n(o + 2.5, 4, 0, 0, 0.45, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(o + 3, 4, 3, 2, 0.8, { rightHand: 'T', technique: 'slap', label: 'G' }));
+
+    // Bar 2: 3弦Aサムピング＋4弦へ戻るキメ
+    out.push(n(o + 4, 3, 0, 0, 0.7, { rightHand: 'T', technique: 'slap', label: 'SLAP A' }));
+    out.push(n(o + 5, 3, 0, 0, 0.7, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(o + 6, 3, 3, 2, 0.45, { rightHand: 'T', technique: 'slap', label: 'C' }));
+    out.push(n(o + 6.5, 3, 5, 4, 0.45, { rightHand: 'T', technique: 'slap', label: 'D' }));
+    out.push(n(o + 7, 4, 0, 0, 0.85, { rightHand: 'T', technique: 'slap', label: 'E' }));
+  }
+  return out;
+}
+
+function buildWorld5SlapPopOctave(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // 王道スラップ＆プル（親指で低音サム → 人差し指で1オクターブ上をバチンとプル！）
+  const chords: { lowStr: BassStringNumber; lowFret: number; highStr: BassStringNumber; highFret: number; label: string }[] = [
+    { lowStr: 4, lowFret: 0, highStr: 2, highFret: 2, label: 'E Slap/Pop' },
+    { lowStr: 4, lowFret: 3, highStr: 2, highFret: 5, label: 'G Slap/Pop' },
+    { lowStr: 4, lowFret: 5, highStr: 2, highFret: 7, label: 'A Slap/Pop' },
+    { lowStr: 3, lowFret: 5, highStr: 1, highFret: 7, label: 'D Slap/Pop' },
+  ];
+
+  chords.forEach((c, barIdx) => {
+    const b = barIdx * 4;
+    const lowFinger: FingerNumber = c.lowFret === 0 ? 0 : 1;
+    const highFinger: FingerNumber = c.lowFret === 0 ? 1 : 4;
+    out.push(n(b + 0, c.lowStr, c.lowFret, lowFinger, 0.42, { rightHand: 'T', technique: 'slap', label: c.label }));
+    out.push(n(b + 0.5, c.highStr, c.highFret, highFinger, 0.42, { rightHand: 'P', technique: 'pop', label: 'POP' }));
+    out.push(n(b + 1, c.lowStr, c.lowFret, 1, 0.35, { rightHand: 'T', technique: 'ghost' }));
+    out.push(n(b + 1.5, c.lowStr, c.lowFret, lowFinger, 0.42, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(b + 2, c.highStr, c.highFret, highFinger, 0.42, { rightHand: 'P', technique: 'pop', label: 'POP' }));
+    out.push(n(b + 2.5, c.lowStr, c.lowFret, lowFinger, 0.42, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(b + 3, c.lowStr, c.lowFret, lowFinger, 0.42, { rightHand: 'T', technique: 'slap' }));
+    out.push(n(b + 3.5, c.highStr, c.highFret, highFinger, 0.42, { rightHand: 'P', technique: 'pop', label: 'POP!' }));
+  });
+
+  return out;
+}
+
+function buildWorld5PentatonicSolo(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // Eマイナー・ペンタトニック習得 → ミニ・ベースソロ（6小節 = 24拍）
+  // Bar 1: Eマイナーペンタトニック上昇（E-G-A-B-D-E-G-A）
+  out.push(n(0, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'E Penta' }));
+  out.push(n(0.5, 4, 3, 2, 0.45, { rightHand: 'M', label: 'G' }));
+  out.push(n(1, 3, 0, 0, 0.45, { rightHand: 'I', label: 'A' }));
+  out.push(n(1.5, 3, 2, 1, 0.45, { technique: 'hammer', label: 'B' }));
+  out.push(n(2, 2, 0, 0, 0.45, { rightHand: 'M', label: 'D' }));
+  out.push(n(2.5, 2, 2, 1, 0.45, { technique: 'hammer', label: 'E' }));
+  out.push(n(3, 1, 0, 0, 0.45, { rightHand: 'I', label: 'G' }));
+  out.push(n(3.5, 1, 2, 1, 0.45, { rightHand: 'M', label: 'A' }));
+
+  // Bar 2: ハイポジションへ駆け上がる！
+  out.push(n(4, 1, 4, 3, 0.45, { technique: 'slide', slideFromFret: 2, label: '2→4' }));
+  out.push(n(4.5, 1, 7, 1, 0.45, { rightHand: 'I', label: 'D' }));
+  out.push(n(5, 1, 9, 3, 0.9, { technique: 'hammer', label: 'E (高音!)' }));
+  out.push(n(6, 1, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(6.5, 2, 9, 3, 0.45, { rightHand: 'M' }));
+  out.push(n(7, 2, 7, 1, 0.85, { rightHand: 'I' }));
+
+  // Bar 3: ★ミニソロ前半（歌うベースメロディ！）
+  out.push(n(8, 1, 9, 3, 0.85, { rightHand: 'I', technique: 'accent', label: 'SOLO!' }));
+  out.push(n(9, 1, 7, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(9.5, 1, 9, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(10, 1, 12, 4, 0.9, { technique: 'slide', slideFromFret: 9, label: '9→12!' }));
+  out.push(n(11, 1, 9, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(11.5, 1, 7, 1, 0.45, { technique: 'slide', slideFromFret: 9 }));
+
+  // Bar 4: ★ミニソロ中盤（2弦・1弦のコール＆レスポンス）
+  out.push(n(12, 2, 9, 3, 0.45, { rightHand: 'M', technique: 'accent' }));
+  out.push(n(12.5, 2, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(13, 2, 5, 1, 0.85, { technique: 'slide', slideFromFret: 7, label: '7→5' }));
+  out.push(n(14, 2, 7, 3, 0.45, { rightHand: 'I' }));
+  out.push(n(14.5, 1, 7, 3, 0.45, { rightHand: 'M' }));
+  out.push(n(15, 1, 9, 4, 0.9, { technique: 'slide', slideFromFret: 7, label: '7→9' }));
+
+  // Bar 5: ★クライマックス下降ラン
+  out.push(n(16, 1, 12, 4, 0.45, { rightHand: 'I', technique: 'accent', label: 'CLIMAX' }));
+  out.push(n(16.5, 1, 9, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(17, 1, 7, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(17.5, 2, 9, 3, 0.45, { rightHand: 'I' }));
+  out.push(n(18, 2, 7, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(18.5, 3, 7, 3, 0.45, { rightHand: 'M' }));
+  out.push(n(19, 3, 5, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(19.5, 4, 7, 3, 0.45, { rightHand: 'I' }));
+
+  // Bar 6: 着地キメ！
+  out.push(n(20, 4, 5, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(20.5, 4, 3, 1, 0.45, { technique: 'slide', slideFromFret: 5 }));
+  out.push(n(21, 4, 0, 0, 0.45, { rightHand: 'I', technique: 'accent', label: 'E!' }));
+  out.push(n(22, 2, 2, 1, 1.8, { rightHand: 'M', technique: 'accent', label: 'BRAVO!' }));
+
+  return out;
+}
+
+function buildWorld5GrandBoss(): NoteEvent[] {
+  const out: NoteEvent[] = [];
+  // 【GRAND BOSS】スラップ＆ソロ・グランドフィナーレ（8小節 = 32拍）
+  // Bar 1: ド派手なスラップ開幕！
+  out.push(n(0, 4, 0, 0, 0.42, { rightHand: 'T', technique: 'slap', label: 'SLAP!' }));
+  out.push(n(0.5, 2, 2, 1, 0.42, { rightHand: 'P', technique: 'pop', label: 'POP' }));
+  out.push(n(1, 4, 0, 1, 0.35, { rightHand: 'T', technique: 'ghost' }));
+  out.push(n(1.5, 4, 0, 0, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(2, 2, 2, 1, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(2.5, 4, 3, 1, 0.42, { rightHand: 'T', technique: 'slap', label: 'G' }));
+  out.push(n(3, 4, 5, 3, 0.42, { technique: 'hammer', label: 'H' }));
+  out.push(n(3.5, 2, 7, 4, 0.42, { rightHand: 'P', technique: 'pop', label: 'POP!' }));
+
+  // Bar 2: A → G スラップ＆プル
+  out.push(n(4, 3, 0, 0, 0.42, { rightHand: 'T', technique: 'slap', label: 'A' }));
+  out.push(n(4.5, 1, 2, 1, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(5, 3, 0, 1, 0.35, { rightHand: 'T', technique: 'ghost' }));
+  out.push(n(5.5, 3, 3, 1, 0.42, { rightHand: 'T', technique: 'slap', label: 'C' }));
+  out.push(n(6, 1, 5, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(6.5, 3, 5, 1, 0.42, { rightHand: 'T', technique: 'slap', label: 'D' }));
+  out.push(n(7, 1, 7, 4, 0.8, { rightHand: 'P', technique: 'pop', label: 'POP!' }));
+
+  // Bar 3: スラップ・ドライブ後半
+  out.push(n(8, 4, 0, 0, 0.42, { rightHand: 'T', technique: 'slap', label: 'Em' }));
+  out.push(n(8.5, 4, 0, 0, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(9, 2, 2, 1, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(9.5, 4, 0, 1, 0.35, { rightHand: 'T', technique: 'ghost' }));
+  out.push(n(10, 4, 3, 1, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(10.5, 2, 5, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(11, 4, 5, 1, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(11.5, 2, 7, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+
+  // Bar 4: ソロ突入スライドフィル！
+  out.push(n(12, 3, 5, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'TO SOLO!' }));
+  out.push(n(12.5, 3, 7, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(13, 2, 5, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(13.5, 2, 7, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(14, 1, 7, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(14.5, 1, 9, 3, 0.9, { technique: 'slide', slideFromFret: 7, label: '7→9' }));
+  out.push(n(15.5, 1, 7, 1, 0.45, { rightHand: 'M' }));
+
+  // Bar 5: ★ベースソロ・クライマックス前半
+  out.push(n(16, 1, 9, 1, 0.45, { rightHand: 'I', technique: 'accent', label: 'SOLO!' }));
+  out.push(n(16.5, 1, 12, 4, 0.85, { technique: 'hammer', label: 'H 12F' }));
+  out.push(n(17.5, 1, 9, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(18, 1, 7, 1, 0.45, { rightHand: 'M' }));
+  out.push(n(18.5, 1, 9, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(19, 2, 9, 3, 0.85, { rightHand: 'I' }));
+
+  // Bar 6: ★ベースソロ・クライマックス後半
+  out.push(n(20, 2, 7, 1, 0.45, { rightHand: 'M', technique: 'accent' }));
+  out.push(n(20.5, 2, 9, 3, 0.45, { technique: 'hammer', label: 'H' }));
+  out.push(n(21, 1, 7, 1, 0.45, { rightHand: 'I' }));
+  out.push(n(21.5, 1, 9, 3, 0.45, { rightHand: 'M' }));
+  out.push(n(22, 1, 12, 4, 0.85, { technique: 'slide', slideFromFret: 9, label: '9→12!' }));
+  out.push(n(23, 1, 9, 1, 0.45, { technique: 'pull', label: 'P' }));
+  out.push(n(23.5, 1, 7, 1, 0.45, { rightHand: 'I' }));
+
+  // Bar 7: 怒涛のスラップ再突入！
+  out.push(n(24, 4, 0, 0, 0.42, { rightHand: 'T', technique: 'slap', label: 'FINALE!' }));
+  out.push(n(24.5, 2, 2, 1, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(25, 4, 3, 1, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(25.5, 2, 5, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(26, 4, 5, 1, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(26.5, 2, 7, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+  out.push(n(27, 4, 7, 1, 0.42, { rightHand: 'T', technique: 'slap' }));
+  out.push(n(27.5, 2, 9, 4, 0.42, { rightHand: 'P', technique: 'pop' }));
+
+  // Bar 8: 伝説のフィニッシュ！
+  out.push(n(28, 4, 0, 0, 0.45, { rightHand: 'T', technique: 'slap', label: 'E!' }));
+  out.push(n(28.5, 4, 0, 1, 0.35, { rightHand: 'T', technique: 'ghost' }));
+  out.push(n(29, 2, 2, 1, 0.45, { rightHand: 'P', technique: 'pop', label: 'POP!' }));
+  out.push(n(30, 4, 0, 0, 1.8, { rightHand: 'T', technique: 'slap', label: 'LEGEND!' }));
+
+  return out;
+}
+
 export const LESSONS: Lesson[] = [
   // ================= WORLD 0 =================
   {
@@ -825,6 +1187,200 @@ export const LESSONS: Lesson[] = [
     focusFrets: [0, 9],
     defaultCamera: 'player',
     notes: buildWorld3FinalBoss(),
+  },
+
+  // ================= WORLD 4 =================
+  {
+    id: 'w4-1',
+    worldId: 4,
+    order: 1,
+    title: 'ハンマリング＆プリング（レガート）',
+    subtitle: '右手で弾かず左手で叩く・引っ掛ける滑らか奏法！',
+    kind: 'rhythm-play',
+    xpReward: 180,
+    bpm: 82,
+    totalBeats: 16,
+    groove: 'rock8',
+    coachIntro:
+      'プロっぽい滑らかなフレーズの秘密「ハンマリング(H)」と「プリング(P)」に挑戦！右手で弾いた直後に、左手の指でフレットを力強く叩いて音を出したり、指を引っ掛けて音を繋ぎます。',
+    tips: [
+      '「H（ハンマリング）」は、左手の指先をハンマーのように素早くフレットに叩きつけるのがコツ！',
+      '「P（プリング）」は、ただ指を離すのではなく、少し下方向に弦を引っ掛けるように離すとクッキリ鳴ります',
+    ],
+    focusFrets: [0, 5],
+    defaultCamera: 'neck',
+    notes: buildWorld4HammerPull(),
+  },
+  {
+    id: 'w4-2',
+    worldId: 4,
+    order: 2,
+    title: 'スライドで繋ぐメロディライン',
+    subtitle: '指を滑らせてウネリと色気を生み出す！',
+    kind: 'rhythm-play',
+    xpReward: 190,
+    bpm: 86,
+    totalBeats: 16,
+    groove: 'rock8',
+    coachIntro:
+      '音と音を滑らかに繋ぐ「スライド(↗/↘)」をマスターしましょう！フレットを押さえた力を抜かずにスッと移動することで、ベースならではの歌うようなウネリが出ます。',
+    tips: [
+      'スライド中は親指に力を入れすぎず、手首ごと横にスッと滑らせるのがポイント',
+      '到着先のフレット（例: 3→5なら5フレット）を目で先に見ながら動かすとピッタリ止まれます！',
+    ],
+    focusFrets: [0, 9],
+    defaultCamera: 'neck',
+    notes: buildWorld4Slide(),
+  },
+  {
+    id: 'w4-3',
+    worldId: 4,
+    order: 3,
+    title: 'ゴーストノート＆ファンク・グルーヴ',
+    subtitle: '音程のない打音「×」が極上の跳ね感を生む！',
+    kind: 'rhythm-play',
+    xpReward: 200,
+    bpm: 90,
+    totalBeats: 16,
+    groove: 'funk',
+    coachIntro:
+      '上級者のベースが「なぜか踊れる！」と感じる最大の理由は「ゴーストノート（×）」！左手で弦に軽く触れて音程を消したまま右手で弾くことで、パーカッションのような疾走感が生まれます。',
+    tips: [
+      '左手をフレットに押し込まず、弦の上にそっと乗せた状態で弾くと「ツッ」「ドゥッ」とカッコいい打音が出ます',
+      '実音とゴーストノートの音量差（メリハリ）をつけると一気にファンクのグルーヴに！',
+    ],
+    focusFrets: [0, 7],
+    defaultCamera: 'player',
+    notes: buildWorld4GhostFunk(),
+  },
+  {
+    id: 'w4-4',
+    worldId: 4,
+    order: 4,
+    title: '【WORLD 4 ボス】プロ仕様フィルイン',
+    subtitle: 'H・P・スライド・ゴースト全部乗せの華麗なオカズ！',
+    kind: 'rhythm-play',
+    isBoss: true,
+    xpReward: 300,
+    bpm: 92,
+    totalBeats: 32,
+    groove: 'funk',
+    coachIntro:
+      'WORLD 4 のボス曲！4小節目と7小節目に、曲の展開を一気に盛り上げる本格的な「ベース・フィルイン（オカズ）」が待ち受けています。表現テクニックを総動員して弾き切ろう！',
+    tips: [
+      '4小節目の駆け上がりフィル（5→7H→5→7H→7→9スライド）が決まると鳥肌モノです！',
+      '最初はテンポ75%＋ループONで指の動きを馴染ませてから本番に挑戦するのがおすすめ',
+    ],
+    focusFrets: [0, 10],
+    defaultCamera: 'player',
+    notes: buildWorld4BossFillIn(),
+  },
+
+  // ================= WORLD 5 =================
+  {
+    id: 'w5-1',
+    worldId: 5,
+    order: 1,
+    title: 'スラップ入門①：親指サムピング',
+    subtitle: '親指で弦をバチンと叩く！憧れのスラップ第一歩',
+    kind: 'rhythm-play',
+    xpReward: 210,
+    bpm: 86,
+    totalBeats: 16,
+    groove: 'slap',
+    coachIntro:
+      'ついに憧れの「スラップ奏法」解禁！まずは親指の側面（第一関節あたり）で4弦や3弦をネックの端めがけて叩く「サムピング（S）」を体感しましょう！',
+    tips: [
+      '腕全体で叩くのではなく、ドアノブを回すように「手首の回転」で親指を振り抜くのがプロのコツ！',
+      '叩いた瞬間にすぐ親指を跳ね返らせる（バウンスさせる）と、金属的で気持ちいいスラップ音が鳴ります',
+    ],
+    focusFrets: [0, 7],
+    defaultCamera: 'player',
+    notes: buildWorld5SlapThumb(),
+  },
+  {
+    id: 'w5-2',
+    worldId: 5,
+    order: 2,
+    title: 'スラップ入門②：プル＆オクターブ',
+    subtitle: '親指で叩いて人差し指で引っ張る！王道ファンク・スラップ',
+    kind: 'rhythm-play',
+    xpReward: 230,
+    bpm: 90,
+    totalBeats: 16,
+    groove: 'slap',
+    coachIntro:
+      '親指のサムピング（S）に、人差し指で細い弦を引っ張って離す「プル（POP）」を組み合わせます！オクターブの形で「ドン・パチン！」と鳴らせば、もう気分はファンクスター！',
+    tips: [
+      'プルは弦の下に人差し指を少し潜り込ませ、軽く手首を返して「パチン！」とフレットに当てて鳴らします',
+      '引っ張りすぎなくてOK！軽い力でも十分すぎるほど派手なアタック音が出ます',
+    ],
+    focusFrets: [0, 9],
+    defaultCamera: 'player',
+    notes: buildWorld5SlapPopOctave(),
+  },
+  {
+    id: 'w5-3',
+    worldId: 5,
+    order: 3,
+    title: 'ペンタトニック＆ミニ・ベースソロ',
+    subtitle: 'ベースが主役になる！12フレットまで駆け上がるソロ体験',
+    kind: 'rhythm-play',
+    xpReward: 250,
+    bpm: 92,
+    totalBeats: 24,
+    groove: 'shuffle',
+    coachIntro:
+      'ロックやファンクの即興ソロで一番使える魔法の5音階「Eマイナー・ペンタトニック」を覚え、そのまま12フレットまで駆け上がるオリジナル・ミニベースソロを弾き切りましょう！',
+    tips: [
+      '1小節目の上昇パターンがそのまま「どこを弾いてもカッコよくなる音の地図（スケール）」です',
+      'ハイポジション（7F〜12F）はフレット幅が狭くなるので、指をコンパクトに構えると弾きやすい！',
+    ],
+    focusFrets: [0, 12],
+    defaultCamera: 'neck',
+    notes: buildWorld5PentatonicSolo(),
+  },
+  {
+    id: 'w5-4',
+    worldId: 5,
+    order: 4,
+    title: '【GRAND BOSS】スラップ＆ソロ・フィナーレ',
+    subtitle: '全ワールド集大成！スラップからハイフレットソロへ！',
+    kind: 'rhythm-play',
+    isBoss: true,
+    xpReward: 400,
+    bpm: 96,
+    totalBeats: 32,
+    groove: 'slap',
+    coachIntro:
+      '全カリキュラムの頂点に君臨するグランドボス！前半のド派手なスラップ＆プルから、中盤の12フレット・ペンタトニックソロへ突入し、最後は伝説のフィニッシュへ！最高のステージを楽しもう！',
+    tips: [
+      '4小節目の終わりでスラップの手から指弾き（ソロ）へサッと切り替えるのが最大のカッコいいポイント！',
+      'ここまで来たあなたなら必ず弾き切れます。テンポ80%から少しずつ仕上げて★3を勝ち取ろう！',
+    ],
+    focusFrets: [0, 12],
+    defaultCamera: 'player',
+    notes: buildWorld5GrandBoss(),
+  },
+  {
+    id: 'w5-5',
+    worldId: 5,
+    order: 5,
+    title: 'フリージャム・スタジオ（自由演奏）',
+    subtitle: 'ドラム＆スケールガイドに合わせて自由にベースを弾き倒そう！',
+    kind: 'free-jam',
+    xpReward: 200,
+    bpm: 96,
+    totalBeats: 0,
+    groove: 'funk',
+    coachIntro:
+      'ここはルールなしの自由なジャムスタジオ！好きなドラムビート・テンポ・スケールを選んで、3Dベース上に光るスケール音を見ながら自由にアドリブやリフ作りを楽しみましょう！',
+    tips: [
+      '金色の「R（ルート音）」から始めて、水色のスケール音を自由に行き来するだけでプロっぽいソロになります！',
+      '実機のベース＋BlackstarアンプでマイクONにすれば、今弾いた音がスケール内かどうかリアルタイムで判定してくれます',
+    ],
+    defaultCamera: 'player',
+    notes: [],
   },
 ];
 

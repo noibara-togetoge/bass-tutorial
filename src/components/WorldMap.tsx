@@ -85,7 +85,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
               を鳴らそう。
             </h1>
             <p className="text-sm text-slate-400 mt-2.5 leading-relaxed">
-              Blackstarミニアンプの繋ぎ方・チューニングから、定番8ビート・オクターブ奏法まで。3Dモデルを見ながら1日5分からゲーム感覚でステップアップできます。
+              Blackstarミニアンプの繋ぎ方・チューニングから、定番8ビート・オクターブ・ハンマリング・スラップ＆ソロ、さらに自由演奏できるフリージャムまで。3Dモデルを見ながら1日5分からゲーム感覚でステップアップできます。
             </p>
 
             {/* クイック統計 */}
@@ -164,7 +164,18 @@ export const WorldMap: React.FC<WorldMapProps> = ({
             <span className="hidden sm:inline text-[11px] text-slate-400 bg-slate-950/70 backdrop-blur px-2.5 py-1 rounded-lg border border-white/10">
               ドラッグして3Dベースを眺められます
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const jamLesson = LESSONS.find((l) => l.kind === 'free-jam');
+                  if (jamLesson) onStartLesson(jamLesson);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-400 border border-rose-300/40 text-xs font-bold text-white cursor-pointer backdrop-blur shadow-lg shadow-rose-500/20"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                フリージャム
+              </button>
               <button
                 type="button"
                 onClick={onOpenTuner}
@@ -289,11 +300,13 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                         className={`group relative rounded-2xl p-4 border text-left transition-all flex flex-col justify-between cursor-pointer ${
                           lesson.isBoss
                             ? 'bg-gradient-to-br from-amber-500/12 via-slate-900/90 to-slate-900/90 border-amber-400/35 hover:border-amber-300'
-                            : isNext
-                              ? 'bg-cyan-500/10 border-cyan-400/60 hover:border-cyan-300 shadow-lg shadow-cyan-500/10'
-                              : rec?.completed
-                                ? 'bg-slate-900/75 border-emerald-500/25 hover:border-emerald-400/60'
-                                : 'bg-slate-900/60 border-white/10 hover:border-white/30'
+                            : lesson.kind === 'free-jam'
+                              ? 'bg-gradient-to-br from-rose-500/12 via-purple-950/40 to-slate-900/90 border-rose-400/40 hover:border-rose-300'
+                              : isNext
+                                ? 'bg-cyan-500/10 border-cyan-400/60 hover:border-cyan-300 shadow-lg shadow-cyan-500/10'
+                                : rec?.completed
+                                  ? 'bg-slate-900/75 border-emerald-500/25 hover:border-emerald-400/60'
+                                  : 'bg-slate-900/60 border-white/10 hover:border-white/30'
                         }`}
                       >
                         <div>

@@ -17,9 +17,18 @@ export type BassStringNumber = 4 | 3 | 2 | 1;
  */
 export type FingerNumber = 0 | 1 | 2 | 3 | 4;
 
-export type RightHandFinger = 'I' | 'M' | 'T'; // Index, Middle, Thumb
+export type RightHandFinger = 'I' | 'M' | 'T' | 'P'; // Index, Middle, Thumb(Slap), Pop
 
-export type NoteTechnique = 'normal' | 'mute' | 'ghost' | 'accent';
+export type NoteTechnique =
+  | 'normal'
+  | 'mute'
+  | 'ghost'
+  | 'accent'
+  | 'hammer'
+  | 'pull'
+  | 'slide'
+  | 'slap'
+  | 'pop';
 
 export interface NoteEvent {
   id: string;
@@ -32,17 +41,20 @@ export interface NoteEvent {
   finger: FingerNumber;
   rightHand?: RightHandFinger;
   technique?: NoteTechnique;
+  /** スライド元のフレット番号（technique === 'slide' の時に音を滑らかに繋ぐ） */
+  slideFromFret?: number;
   label?: string;
 }
 
-export type DrumGroove = 'metronome' | 'steady4' | 'rock8' | 'funk' | 'disco';
+export type DrumGroove = 'metronome' | 'steady4' | 'rock8' | 'funk' | 'disco' | 'slap' | 'shuffle';
 
 export type LessonKind =
   | 'explore-parts'
   | 'amp-setup'
   | 'tuner-quest'
   | 'posture-guide'
-  | 'rhythm-play';
+  | 'rhythm-play'
+  | 'free-jam';
 
 export interface Lesson {
   id: string;

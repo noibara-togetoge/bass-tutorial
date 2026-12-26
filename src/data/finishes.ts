@@ -63,6 +63,26 @@ export const BASS_FINISHES: BassFinish[] = [
     fretboardWood: 'rosewood',
     hardwareColor: 'gold',
   },
+  {
+    id: 'lake-placid-blue',
+    name: 'Lake Placid Blue',
+    subtitle: '鮮烈なメタリックブルー（上級者の風格）',
+    unlockLevel: 6,
+    bodyStyle: 'metallic',
+    primaryColor: '#1E5FA8',
+    fretboardWood: 'maple',
+    hardwareColor: 'chrome',
+  },
+  {
+    id: 'royal-amethyst',
+    name: 'Royal Amethyst Custom',
+    subtitle: 'スラップ＆ソロ制覇の証！深紫×ゴールド',
+    unlockLevel: 7,
+    bodyStyle: 'metallic',
+    primaryColor: '#4C1D95',
+    fretboardWood: 'rosewood',
+    hardwareColor: 'gold',
+  },
 ];
 
 export const PICKGUARD_OPTIONS: {

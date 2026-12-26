@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { FileJson, Flame, Music2, Palette, Radio } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, FileJson, Flame, Music2, Palette, Radio } from 'lucide-react';
 import type { Lesson, PickguardStyle, UserProgress } from './types/bass';
 import { BASS_FINISHES } from './data/finishes';
 import { LESSONS } from './data/lessons';
@@ -16,6 +16,12 @@ import { LessonPlayer } from './components/LessonPlayer';
 import { TunerPanel } from './components/TunerModal';
 import { CustomizerModal } from './components/CustomizerModal';
 import { SaveDataModal } from './components/SaveDataModal';
+import { InstallPwaModal } from './components/InstallPwaModal';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 export function App() {
   const [progress, setProgress] = useState(() => loadProgress());
@@ -23,6 +29,49 @@ export function App() {
   const [showTunerModal, setShowTunerModal] = useState(false);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+
+  // Android / PWA インストール状態管理
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+    );
+  });
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandalone(true);
+      setShowInstallModal(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleTriggerPwaInstall = async () => {
+    if (!deferredInstallPrompt) {
+      setShowInstallModal(true);
+      return;
+    }
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setDeferredInstallPrompt(null);
+      setShowInstallModal(false);
+    }
+  };
 
   const levelInfo = useMemo(() => getLevelInfo(progress.xp), [progress.xp]);
 
@@ -127,6 +176,22 @@ export function App() {
               <Flame className="w-3.5 h-3.5" />
               {progress.streakDays}日
             </div>
+            {!isStandalone && (
+              <button
+                type="button"
+                onClick={handleTriggerPwaInstall}
+                aria-label="ホーム画面に追加"
+                title="Android / スマホのホーム画面にアプリ追加"
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                  deferredInstallPrompt
+                    ? 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400/50 text-cyan-200'
+                    : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+                }`}
+              >
+                <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-cyan-400" />
+                <span className="hidden lg:inline">アプリ追加</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowTunerModal(true)}
@@ -216,6 +281,15 @@ export function App() {
           progress={progress}
           onRestoreProgress={handleRestoreProgress}
           onClose={() => setShowSaveModal(false)}
+        />
+      )}
+
+      {/* ======== ホーム画面追加（PWAインストール）案内モーダル ======== */}
+      {showInstallModal && (
+        <InstallPwaModal
+          canPromptInstall={Boolean(deferredInstallPrompt)}
+          onTriggerInstall={handleTriggerPwaInstall}
+          onClose={() => setShowInstallModal(false)}
         />
       )}
     </div>

@@ -44,6 +44,7 @@ import { RhythmHighway, type NoteHitState } from './RhythmHighway';
 import { BlackstarAmpGuide } from './BlackstarAmpGuide';
 import { PostureGuide } from './PostureGuide';
 import { TunerPanel } from './TunerModal';
+import { FreeJamStudio } from './FreeJamStudio';
 
 interface LessonPlayerProps {
   lesson: Lesson;
@@ -88,8 +89,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [discoveredParts, setDiscoveredParts] = useState<string[]>([]);
   const [selectedPart, setSelectedPart] = useState<BassPartHotspot | null>(null);
 
-  // World 0-4 構え方ガイドからのハイライト
+  // World 0-4 構え方ガイド＆World 5-5 フリージャムからのハイライト
   const [postureHighlights, setPostureHighlights] = useState<ActiveFretHighlight[]>([]);
+  const [jamHighlights, setJamHighlights] = useState<ActiveFretHighlight[]>([]);
 
   // 弦の物理振動強度
   const [vibratingStrings, setVibratingStrings] = useState<
@@ -159,6 +161,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setDiscoveredParts([]);
     setSelectedPart(null);
     setPostureHighlights([]);
+    setJamHighlights([]);
     setIsPlaying(false);
     setCurrentBeat(-4);
     currentBeatRef.current = -4;
@@ -376,13 +379,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               durationSec: Math.max(0.18, note.duration * secPerBeat * 0.92),
               volume: practiceMode === 'demo' ? 0.68 : 0.34,
               technique: note.technique,
+              slideFromFret: note.slideFromFret,
             });
           }
 
           if (practiceMode === 'demo') {
             const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
             window.setTimeout(() => {
-              triggerStringVibration(note.string, note.technique === 'mute' ? 0.35 : 0.95);
+              triggerStringVibration(
+                note.string,
+                note.technique === 'mute' || note.technique === 'ghost' ? 0.35 : 0.95
+              );
               applyJudgment(note.id, 'PERFECT');
             }, delayMs);
           }
@@ -406,6 +413,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             if (note.technique === 'mute') {
               // ミュートノーツ：音が止まった（音量低下）または軽く止めた反応でOK
               matched = rmsDrop || reading.rms < micSensitivity * 1.1;
+            } else if (note.technique === 'ghost') {
+              // ゴーストノート：パーカッシブな打音（音量スパイクまたはミュートアタック）でOK
+              matched = reading.rms >= micSensitivity * 0.85 || rmsDrop;
             } else {
               matched = matchesTargetBassNote(reading.frequency, note.string, note.fret, 70);
             }
@@ -497,6 +507,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           playBassNote(target.n.string, target.n.fret, {
             durationSec: 0.45,
             technique: target.n.technique,
+            slideFromFret: target.n.slideFromFret,
           });
           triggerStringVibration(target.n.string, 1.0);
           applyJudgment(target.n.id, target.diff <= 0.2 ? 'PERFECT' : 'GOOD');
@@ -534,6 +545,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // 3Dベース上の現在＆次ノーツのハイライトを計算
   const active3DHighlights: ActiveFretHighlight[] = useMemo(() => {
     if (lesson.kind === 'posture-guide') return postureHighlights;
+    if (lesson.kind === 'free-jam') return jamHighlights;
     if (lesson.kind !== 'rhythm-play' || lesson.notes.length === 0) return [];
 
     const upcoming = lesson.notes.filter((n) => n.beat >= currentBeat - 0.18).slice(0, 2);
@@ -555,7 +567,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       finger: note.finger,
       isCurrent: idx === 0,
     }));
-  }, [lesson.kind, lesson.notes, currentBeat, postureHighlights]);
+  }, [lesson.kind, lesson.notes, currentBeat, postureHighlights, jamHighlights]);
 
   // 3D指板クリック試奏
   const handleFretClick = useCallback(
@@ -619,6 +631,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               {lesson.isBoss && (
                 <span className="text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
                   ★ BOSS
+                </span>
+              )}
+              {lesson.kind === 'free-jam' && (
+                <span className="text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/40">
+                  FREE JAM
                 </span>
               )}
               {lesson.kind === 'rhythm-play' && (
@@ -822,7 +839,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         />
       )}
 
-      {/* E. World 1〜3: 音ゲー連動リズム練習エンジン */}
+      {/* E. World 5-5: フリージャム・スタジオ */}
+      {lesson.kind === 'free-jam' && (
+        <FreeJamStudio
+          micSensitivity={micSensitivity}
+          onMicSensitivityChange={onMicSensitivityChange}
+          onHighlightChange={setJamHighlights}
+          onStringVibrate={triggerStringVibration}
+          onComplete={completeNonRhythmLesson}
+        />
+      )}
+
+      {/* F. World 1〜5: 音ゲー連動リズム練習エンジン */}
       {lesson.kind === 'rhythm-play' && (
         <>
           <RhythmHighway

@@ -162,5 +162,25 @@ export function scheduleDrumEighthStep(
     if (step % 2 === 0) playKick(when, 0.52 * volumeScale);
     if (step === 2 || step === 6) playSnare(when, 0.3 * volumeScale);
     playHiHat(when, step % 2 === 1, (step % 2 === 1 ? 0.15 : 0.08) * volumeScale);
+    return;
+  }
+
+  if (groove === 'slap') {
+    // スラップが映えるタイト＆バウンシーなファンクビート
+    if (step === 0 || step === 3 || step === 4 || step === 7) {
+      playKick(when, (step === 0 || step === 4 ? 0.56 : 0.38) * volumeScale);
+    }
+    if (step === 2 || step === 6) playSnare(when, 0.4 * volumeScale);
+    playHiHat(when, step === 7, (step % 2 === 0 ? 0.17 : 0.1) * volumeScale);
+    return;
+  }
+
+  if (groove === 'shuffle') {
+    // ブルース・ソロが気持ちいい跳ねロックビート
+    if (step === 0 || step === 4 || step === 5) playKick(when, 0.48 * volumeScale);
+    if (step === 2 || step === 6) playSnare(when, 0.32 * volumeScale);
+    if (step % 2 === 0 || step === 3 || step === 7) {
+      playHiHat(when, step === 7, (step % 2 === 0 ? 0.15 : 0.11) * volumeScale);
+    }
   }
 }

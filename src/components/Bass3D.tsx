@@ -113,6 +113,7 @@ export interface ActiveFretHighlight {
   finger: FingerNumber;
   isCurrent?: boolean;
   label?: string;
+  color?: string;
 }
 
 export interface Bass3DProps {
@@ -669,14 +670,14 @@ function FenderJazzBassModel({
         />
       ))}
 
-      {/* ======== 9. クリック試奏できる透明ヒットエリア（0〜12フレット） ======== */}
+      {/* ======== 9. クリック試奏できる透明ヒットエリア（0〜15フレット） ======== */}
       {onFretClick &&
         LOW_TO_HIGH_STRINGS.map((s) =>
-          Array.from({ length: 13 }, (_, f) => {
+          Array.from({ length: 16 }, (_, f) => {
             const x = getFretCenterX(f);
             const y = getStringYAtX(s, Math.max(NUT_X, x));
             const width =
-              f === 0 ? 0.28 : Math.max(0.18, getFretWireX(f) - getFretWireX(f - 1));
+              f === 0 ? 0.28 : Math.max(0.16, getFretWireX(f) - getFretWireX(f - 1));
             return (
               <mesh
                 key={`hit-${s}-${f}`}
@@ -699,8 +700,11 @@ function FenderJazzBassModel({
         const cy = getStringYAtX(hl.string, Math.max(NUT_X, cx));
         const strMeta = BASS_STRINGS[hl.string];
         const fingerMeta = FINGER_META[hl.finger];
-        const color = hl.fret === 0 ? strMeta.color : fingerMeta.color;
-        const scale = hl.isCurrent ? 1.2 : 0.92;
+        const color = hl.color ?? (hl.fret === 0 ? strMeta.color : fingerMeta.color);
+        const isDenseScale = highlights.length > 6;
+        const scale = isDenseScale ? (hl.isCurrent ? 0.95 : 0.72) : hl.isCurrent ? 1.2 : 0.92;
+        const badgeText =
+          hl.label ?? (hl.fret === 0 ? '開放(0)' : `F${hl.fret}·指${hl.finger}`);
 
         return (
           <group key={`hl-${hl.string}-${hl.fret}-${idx}`} position={[cx, cy, 0.195]}>
@@ -714,23 +718,25 @@ function FenderJazzBassModel({
               <circleGeometry args={[0.072, 24]} />
               <meshBasicMaterial color={color} transparent opacity={hl.isCurrent ? 0.88 : 0.45} />
             </mesh>
-            {/* 読みやすい指番号・フレットバッジ */}
-            <Html center distanceFactor={6.8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-              <div
-                className="flex items-center justify-center rounded-full font-mono font-bold shadow-lg whitespace-nowrap select-none"
-                style={{
-                  backgroundColor: hl.isCurrent ? color : 'rgba(15, 23, 42, 0.9)',
-                  color: hl.isCurrent ? '#070A10' : color,
-                  border: `2px solid ${color}`,
-                  padding: hl.fret === 0 ? '2px 7px' : '2px 6px',
-                  fontSize: hl.isCurrent ? '12px' : '10px',
-                  boxShadow: hl.isCurrent ? `0 0 18px ${color}` : 'none',
-                  transform: hl.isCurrent ? 'scale(1.12)' : 'scale(0.95)',
-                }}
-              >
-                {hl.fret === 0 ? '開放(0)' : `F${hl.fret}·指${hl.finger}`}
-              </div>
-            </Html>
+            {/* 読みやすい指番号・フレットバッジ（スケール表示時はルート音のみラベル表示で見やすく） */}
+            {(!isDenseScale || hl.isCurrent) && (
+              <Html center distanceFactor={6.8} zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+                <div
+                  className="flex items-center justify-center rounded-full font-mono font-bold shadow-lg whitespace-nowrap select-none"
+                  style={{
+                    backgroundColor: hl.isCurrent ? color : 'rgba(15, 23, 42, 0.9)',
+                    color: hl.isCurrent ? '#070A10' : color,
+                    border: `2px solid ${color}`,
+                    padding: isDenseScale ? '1px 5px' : hl.fret === 0 ? '2px 7px' : '2px 6px',
+                    fontSize: isDenseScale ? '10px' : hl.isCurrent ? '12px' : '10px',
+                    boxShadow: hl.isCurrent ? `0 0 18px ${color}` : 'none',
+                    transform: hl.isCurrent ? 'scale(1.12)' : 'scale(0.95)',
+                  }}
+                >
+                  {badgeText}
+                </div>
+              </Html>
+            )}
           </group>
         );
       })}

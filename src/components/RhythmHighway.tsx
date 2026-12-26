@@ -76,11 +76,38 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
               <span className="font-mono text-white font-bold">
                 {upcomingNote.technique === 'mute'
                   ? '止める(×)'
-                  : upcomingNote.fret === 0
-                    ? '開放(0)'
-                    : `${upcomingNote.fret}F`}
+                  : upcomingNote.technique === 'ghost'
+                    ? 'ゴースト(×)'
+                    : upcomingNote.fret === 0
+                      ? '開放(0)'
+                      : `${upcomingNote.fret}F`}
               </span>
-              {upcomingNote.finger > 0 && (
+              {upcomingNote.technique === 'hammer' && (
+                <span className="px-1.5 rounded text-[10px] font-bold bg-purple-500 text-white">
+                  H ハンマリング
+                </span>
+              )}
+              {upcomingNote.technique === 'pull' && (
+                <span className="px-1.5 rounded text-[10px] font-bold bg-violet-500 text-white">
+                  P プリング
+                </span>
+              )}
+              {upcomingNote.technique === 'slide' && (
+                <span className="px-1.5 rounded text-[10px] font-bold bg-sky-400 text-slate-950">
+                  ↗ スライド
+                </span>
+              )}
+              {upcomingNote.technique === 'slap' && (
+                <span className="px-1.5 rounded text-[10px] font-bold bg-rose-500 text-white">
+                  親指スラップ
+                </span>
+              )}
+              {upcomingNote.technique === 'pop' && (
+                <span className="px-1.5 rounded text-[10px] font-bold bg-amber-400 text-slate-950">
+                  プル(引)
+                </span>
+              )}
+              {upcomingNote.finger > 0 && upcomingNote.technique !== 'ghost' && (
                 <span
                   className="px-1.5 rounded text-[10px] font-bold text-slate-950"
                   style={{ backgroundColor: FINGER_META[upcomingNote.finger].color }}
@@ -238,6 +265,36 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
             const isHit = state?.status === 'hit';
             const isMiss = state?.status === 'miss';
             const isMute = note.technique === 'mute';
+            const isGhost = note.technique === 'ghost';
+            const isPercussive = isMute || isGhost;
+            const isHammer = note.technique === 'hammer';
+            const isPull = note.technique === 'pull';
+            const isSlide = note.technique === 'slide';
+            const isSlap = note.technique === 'slap';
+            const isPop = note.technique === 'pop';
+
+            const techBadge = isHammer
+              ? { text: 'H', bg: '#A855F7', color: '#FFFFFF' }
+              : isPull
+                ? { text: 'P', bg: '#8B5CF6', color: '#FFFFFF' }
+                : isSlide
+                  ? { text: '↗', bg: '#38BDF8', color: '#080A10' }
+                  : isSlap
+                    ? { text: 'S', bg: '#F43F5E', color: '#FFFFFF' }
+                    : isPop
+                      ? { text: 'POP', bg: '#FBBF24', color: '#080A10' }
+                      : null;
+
+            const rightHandLabel =
+              note.rightHand === 'I'
+                ? '人'
+                : note.rightHand === 'M'
+                  ? '中'
+                  : note.rightHand === 'T'
+                    ? '親'
+                    : note.rightHand === 'P'
+                      ? '引'
+                      : null;
 
             return (
               <div
@@ -250,7 +307,7 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
                 }}
               >
                 {/* サステイン（音の長さ）バー */}
-                {!isMute && note.duration >= 0.7 && (
+                {!isPercussive && note.duration >= 0.7 && (
                   <div
                     className="absolute left-4 h-2 rounded-r-full"
                     style={{
@@ -282,17 +339,25 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
                       ? '#10B981'
                       : isMiss
                         ? '#475569'
-                        : isMute
+                        : isPercussive
                           ? '#1E293B'
-                          : strMeta.color,
-                    color: isMute || isMiss ? '#F8FAFC' : '#080A10',
-                    border: isMute
+                          : isSlap
+                            ? '#F43F5E'
+                            : isPop
+                              ? '#F59E0B'
+                              : strMeta.color,
+                    color: isPercussive || isMiss || isSlap ? '#F8FAFC' : '#080A10',
+                    border: isPercussive
                       ? `2px dashed ${strMeta.color}`
                       : isNearHit
                         ? '2px solid #FFFFFF'
-                        : '1px solid rgba(255,255,255,0.25)',
+                        : isHammer || isPull
+                          ? '2px solid #C084FC'
+                          : isSlide
+                            ? '2px solid #38BDF8'
+                            : '1px solid rgba(255,255,255,0.25)',
                     boxShadow: isNearHit
-                      ? `0 0 20px ${strMeta.color}`
+                      ? `0 0 20px ${isSlap ? '#F43F5E' : isPop ? '#FBBF24' : strMeta.color}`
                       : isHit
                         ? '0 0 16px rgba(16,185,129,0.75)'
                         : '0 2px 8px rgba(0,0,0,0.45)',
@@ -300,11 +365,21 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
                     opacity: isMiss ? 0.55 : 1,
                   }}
                 >
+                  {isSlide && <span className="text-xs mr-0.5 leading-none">/</span>}
                   <span className="text-sm leading-none">
-                    {isMute ? '×' : note.fret}
+                    {isGhost ? '(×)' : isMute ? '×' : note.fret}
                   </span>
+                  {/* 奏法ミニバッジ（H / P / S / POP） */}
+                  {techBadge && !isSlide && (
+                    <span
+                      className="ml-1 text-[9px] font-black px-1 rounded leading-tight"
+                      style={{ backgroundColor: techBadge.bg, color: techBadge.color }}
+                    >
+                      {techBadge.text}
+                    </span>
+                  )}
                   {/* 左手指バッジ（フレット押さえ時） */}
-                  {!isMute && note.finger > 0 && (
+                  {!isPercussive && note.finger > 0 && !isPop && (
                     <span
                       className="ml-1 text-[9px] font-bold px-1 rounded bg-slate-950/85"
                       style={{ color: FINGER_META[note.finger].color }}
@@ -312,10 +387,18 @@ export const RhythmHighway: React.FC<RhythmHighwayProps> = ({
                       指{note.finger}
                     </span>
                   )}
-                  {/* 右手ヒント（I=人差し指, M=中指） */}
-                  {note.rightHand && (
-                    <span className="absolute -bottom-3.5 text-[9px] font-sans font-bold text-slate-400">
-                      {note.rightHand === 'I' ? '人' : '中'}
+                  {/* 右手ヒント（人 / 中 / 親 / 引） */}
+                  {rightHandLabel && (
+                    <span
+                      className={`absolute -bottom-3.5 text-[9px] font-sans font-bold ${
+                        note.rightHand === 'T'
+                          ? 'text-rose-300'
+                          : note.rightHand === 'P'
+                            ? 'text-amber-300'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {rightHandLabel}
                     </span>
                   )}
                 </div>
