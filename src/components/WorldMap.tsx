@@ -162,7 +162,7 @@ export const WorldMap: React.FC<WorldMapProps> = ({
           </div>
           <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 flex items-center justify-end sm:justify-between gap-2">
             <span className="hidden sm:inline text-[11px] text-slate-400 bg-slate-950/70 backdrop-blur px-2.5 py-1 rounded-lg border border-white/10">
-              ドラッグして3Dベースを眺められます
+              ドラッグで回転・2本指/右ドラッグで移動できます
             </span>
             <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               <button

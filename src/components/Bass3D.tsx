@@ -39,11 +39,22 @@ export function getStringYAtX(stringNum: BassStringNumber, x: number): number {
   return norm * halfSpread;
 }
 
+export interface CameraFocusPoint {
+  pos: [number, number, number];
+  target: [number, number, number];
+  key: number;
+}
+
 export interface BassPartHotspot {
   id: string;
   name: string;
   english: string;
   position: [number, number, number];
+  labelPosition: [number, number, number];
+  focusCamera: {
+    pos: [number, number, number];
+    target: [number, number, number];
+  };
   summary: string;
   tip: string;
 }
@@ -53,7 +64,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'headstock',
     name: 'ペグ（糸巻き）',
     english: 'TUNING PEGS',
-    position: [-4.95, 0.56, 0.22],
+    position: [-4.87, 0.78, 0.12],
+    labelPosition: [-4.87, 1.24, 0.24],
+    focusCamera: { pos: [-4.85, 0.75, 3.6], target: [-4.85, 0.35, 0.08] },
     summary: '弦の張り具合を調整して音程を合わせるパーツ。4弦それぞれに1つずつ付いています。',
     tip: 'チューニングするときは、少しずつ回して音を合わせます。',
   },
@@ -61,7 +74,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'nut',
     name: 'ナット',
     english: 'NUT',
-    position: [NUT_X, 0.24, 0.22],
+    position: [NUT_X, 0.0, 0.17],
+    labelPosition: [NUT_X, -0.62, 0.24],
+    focusCamera: { pos: [NUT_X, 0.55, 3.1], target: [NUT_X, 0.0, 0.1] },
     summary: 'ネックの付け根で4本の弦を支える白い溝パーツ。左手を押さえずに弾く「開放弦」の支点です。',
     tip: 'TAB譜の「0」はこのナットからそのまま鳴らす開放弦のことです！',
   },
@@ -69,7 +84,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'fretboard',
     name: '指板＆フレット',
     english: 'FRETBOARD & FRETS',
-    position: [-1.2, 0.0, 0.25],
+    position: [-1.1, 0.0, 0.18],
+    labelPosition: [-1.1, 0.58, 0.25],
+    focusCamera: { pos: [-1.1, 0.85, 4.2], target: [-1.1, 0.0, 0.1] },
     summary: '左手で押さえる板（指板）と金属の棒（フレット）。ボディ側へ行くほど音が高くなります。',
     tip: '金属棒の「少し左側（ヘッド寄り）」を押さえるとビビらず綺麗に鳴ります！',
   },
@@ -77,7 +94,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'pickups',
     name: 'ピックアップ',
     english: 'J-BASS PICKUPS',
-    position: [3.2, 0.0, 0.22],
+    position: [3.45, 0.0, 0.18],
+    labelPosition: [3.35, -0.04, 0.24],
+    focusCamera: { pos: [3.65, 0.75, 3.6], target: [3.65, 0.0, 0.1] },
     summary: '弦の振動を電気信号に変える「マイク」の役割。Jazz Bassは2基搭載で多彩な音色が出ます！',
     tip: '右手の親指をピックアップの上に軽く乗せると安定して弾きやすくなります。',
   },
@@ -85,7 +104,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'controls',
     name: 'ボリューム＆トーンノブ',
     english: 'CONTROL KNOBS',
-    position: [4.25, -1.02, 0.22],
+    position: [4.18, -0.94, 0.22],
+    labelPosition: [4.25, -1.58, 0.24],
+    focusCamera: { pos: [4.25, -0.45, 3.2], target: [4.25, -0.95, 0.1] },
     summary: '2つのピックアップの音量バランスと、音色の明るさ（トーン）を調節するノブです。',
     tip: '音が出ないときは、まず本体のボリュームが「0」になっていないかチェック！',
   },
@@ -93,7 +114,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'bridge',
     name: 'ブリッジ',
     english: 'BRIDGE',
-    position: [BRIDGE_X, 0.0, 0.24],
+    position: [BRIDGE_X + 0.05, 0.0, 0.16],
+    labelPosition: [BRIDGE_X + 0.18, 0.74, 0.24],
+    focusCamera: { pos: [BRIDGE_X + 0.1, 0.75, 3.5], target: [BRIDGE_X + 0.1, 0.0, 0.1] },
     summary: 'ボディ側で弦をしっかり固定し、振動をボディへ伝える金属パーツ。',
     tip: 'ブリッジ寄りを弾くと硬く締まった音、ネック寄りを弾くと丸く太い音になります。',
   },
@@ -101,7 +124,9 @@ export const BASS_PART_HOTSPOTS: BassPartHotspot[] = [
     id: 'body',
     name: 'オフセット・ボディ',
     english: 'JAZZ BASS BODY',
-    position: [2.25, 1.02, 0.16],
+    position: [2.25, 1.02, 0.12],
+    labelPosition: [2.1, 1.54, 0.2],
+    focusCamera: { pos: [3.4, 1.0, 6.2], target: [3.2, 0.0, 0.0] },
     summary: 'Fender Jazz Bass特有のくびれとコンター加工。座ったとき右太ももにフィットする名デザイン！',
     tip: 'ストラップピンにストラップを掛ければ立って弾くこともできます。',
   },
@@ -120,6 +145,8 @@ export interface Bass3DProps {
   finish: BassFinish;
   pickguard: PickguardStyle;
   cameraPreset: CameraPreset;
+  cameraResetKey?: number;
+  focusPoint?: CameraFocusPoint | null;
   highlights?: ActiveFretHighlight[];
   /** 弦ごとの振動強度 (0..1) を保持する ref またはオブジェクト */
   vibratingStrings?: Partial<Record<BassStringNumber, number>>;
@@ -138,29 +165,69 @@ const CAMERA_TARGETS: Record<
   // プレイヤー視点：自分の胸元から少し見下ろす感覚（4弦が手前上、ヘッドが左）
   player: { pos: [-1.15, 2.55, 5.45], target: [-0.4, -0.05, 0.08] },
   // 対面視点：正面からくっきり全体＋ネックを見る
-  front: { pos: [-0.1, 0.25, 8.6], target: [0.0, 0.0, 0.0] },
+  front: { pos: [0.15, 0.2, 9.6], target: [0.15, 0.0, 0.0] },
   // ネック拡大視点：0〜9フレットをドアップで指の位置を確認
   neck: { pos: [-1.55, 1.05, 3.85], target: [-1.45, 0.02, 0.12] },
-  // 全体鑑賞視点：Fender Jazz Bassの美しいシルエットを斜めから堪能
-  full: { pos: [1.6, 1.4, 8.8], target: [0.35, -0.05, 0.0] },
+  // 全体鑑賞視点：Fender Jazz Bassの美しいシルエットを斜めから堪能（ヘッド〜ボディ全体が収まる）
+  full: { pos: [0.85, 1.2, 9.8], target: [0.15, 0.0, 0.0] },
 };
 
-function CameraRig({ preset }: { preset: CameraPreset }) {
+const PAN_BOUNDS = {
+  minX: -7.2,
+  maxX: 7.2,
+  minY: -3.2,
+  maxY: 3.2,
+  minZ: -2.5,
+  maxZ: 2.5,
+};
+
+const ORBIT_TOUCHES = {
+  ONE: THREE.TOUCH.ROTATE,
+  TWO: THREE.TOUCH.DOLLY_PAN,
+};
+
+const ORBIT_MOUSE_BUTTONS = {
+  LEFT: THREE.MOUSE.ROTATE,
+  MIDDLE: THREE.MOUSE.DOLLY,
+  RIGHT: THREE.MOUSE.PAN,
+};
+
+function computeAspectScale(preset: CameraPreset, aspect: number): number {
+  const safeAspect = Math.max(0.75, aspect);
+  if (preset === 'full' || preset === 'front') {
+    // ヘッド先端(-6.02)〜ボディ端(+6.42)＋パーツピンがスマホ縦画面でも左右に見切れない距離に自動補正
+    return Math.min(2.45, Math.max(1.0, 2.25 / safeAspect));
+  }
+  return safeAspect < 1.55 ? Math.min(1.6, 1.55 / safeAspect) : 1.0;
+}
+
+function CameraRig({
+  preset,
+  resetKey = 0,
+  focusPoint = null,
+}: {
+  preset: CameraPreset;
+  resetKey?: number;
+  focusPoint?: CameraFocusPoint | null;
+}) {
   const { camera, size } = useThree();
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const desiredPos = useRef(new THREE.Vector3());
   const desiredTarget = useRef(new THREE.Vector3());
   const isTransitioning = useRef(true);
-  const prevKey = useRef<string>('');
+  const prevPresetKey = useRef<string>('');
+  const prevAspectRef = useRef<number | null>(null);
+  const prevFocusKey = useRef<number | null>(null);
 
-  // スマホ縦画面など横幅が狭いビューポートでもベース全体が左右に見切れないようカメラ距離を自動補正
   const aspect = size.width / Math.max(1, size.height);
-  const aspectScale =
-    aspect < 1.55 ? Math.min(1.75, 1.55 / Math.max(0.7, aspect)) : 1.0;
-  const key = `${preset}-${Math.round(aspectScale * 20)}`;
+  const presetKey = `${preset}-${resetKey}`;
+  const significantResize =
+    prevAspectRef.current === null || Math.abs(aspect - prevAspectRef.current) > 0.25;
 
-  if (prevKey.current !== key) {
-    prevKey.current = key;
+  if (prevPresetKey.current !== presetKey || significantResize) {
+    prevPresetKey.current = presetKey;
+    prevAspectRef.current = aspect;
+    const aspectScale = computeAspectScale(preset, aspect);
     const baseTarget = new THREE.Vector3(...CAMERA_TARGETS[preset].target);
     const basePos = new THREE.Vector3(...CAMERA_TARGETS[preset].pos);
     const offset = basePos.clone().sub(baseTarget).multiplyScalar(aspectScale);
@@ -169,17 +236,45 @@ function CameraRig({ preset }: { preset: CameraPreset }) {
     isTransitioning.current = true;
   }
 
+  if (focusPoint && prevFocusKey.current !== focusPoint.key) {
+    prevFocusKey.current = focusPoint.key;
+    const focusScale = aspect < 1.25 ? Math.min(1.35, 1.25 / Math.max(0.75, aspect)) : 1.0;
+    const baseTarget = new THREE.Vector3(...focusPoint.target);
+    const basePos = new THREE.Vector3(...focusPoint.pos);
+    const offset = basePos.clone().sub(baseTarget).multiplyScalar(focusScale);
+    desiredTarget.current.copy(baseTarget);
+    desiredPos.current.copy(baseTarget).add(offset);
+    isTransitioning.current = true;
+  }
+
   useFrame((_, delta) => {
-    if (!isTransitioning.current || !controlsRef.current) return;
-    const speed = Math.min(1, delta * 5.2);
-    camera.position.lerp(desiredPos.current, speed);
-    controlsRef.current.target.lerp(desiredTarget.current, speed);
-    controlsRef.current.update();
-    if (
-      camera.position.distanceTo(desiredPos.current) < 0.02 &&
-      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.02
-    ) {
-      isTransitioning.current = false;
+    const controls = controlsRef.current;
+    if (!controls) return;
+
+    if (isTransitioning.current) {
+      const speed = Math.min(1, delta * 5.2);
+      camera.position.lerp(desiredPos.current, speed);
+      controls.target.lerp(desiredTarget.current, speed);
+      controls.update();
+      if (
+        camera.position.distanceTo(desiredPos.current) < 0.02 &&
+        controls.target.distanceTo(desiredTarget.current) < 0.02
+      ) {
+        isTransitioning.current = false;
+      }
+      return;
+    }
+
+    // パン移動しすぎてベースを見失わないよう、ベース周辺にやさしくクランプ
+    const t = controls.target;
+    const clampedX = THREE.MathUtils.clamp(t.x, PAN_BOUNDS.minX, PAN_BOUNDS.maxX);
+    const clampedY = THREE.MathUtils.clamp(t.y, PAN_BOUNDS.minY, PAN_BOUNDS.maxY);
+    const clampedZ = THREE.MathUtils.clamp(t.z, PAN_BOUNDS.minZ, PAN_BOUNDS.maxZ);
+    if (clampedX !== t.x || clampedY !== t.y || clampedZ !== t.z) {
+      camera.position.x += clampedX - t.x;
+      camera.position.y += clampedY - t.y;
+      camera.position.z += clampedZ - t.z;
+      t.set(clampedX, clampedY, clampedZ);
     }
   });
 
@@ -188,9 +283,14 @@ function CameraRig({ preset }: { preset: CameraPreset }) {
       ref={controlsRef}
       enableDamping
       dampingFactor={0.07}
-      enablePan={false}
-      minDistance={2.6}
-      maxDistance={18}
+      enablePan
+      screenSpacePanning
+      panSpeed={1.1}
+      zoomSpeed={1.0}
+      touches={ORBIT_TOUCHES}
+      mouseButtons={ORBIT_MOUSE_BUTTONS}
+      minDistance={1.6}
+      maxDistance={28}
       maxPolarAngle={Math.PI * 0.85}
       onStart={() => {
         isTransitioning.current = false;
@@ -325,6 +425,32 @@ function createHeadstockGeometry(): THREE.ExtrudeGeometry {
 }
 
 /**
+ * Fender ヴィンテージ・クローバーペグつまみ形状
+ */
+function createCloverKeyGeometry(): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.03, -0.1);
+  s.bezierCurveTo(-0.08, -0.09, -0.115, -0.03, -0.105, 0.03);
+  s.bezierCurveTo(-0.095, 0.08, -0.055, 0.09, -0.04, 0.08);
+  s.bezierCurveTo(-0.055, 0.125, -0.025, 0.155, 0, 0.155);
+  s.bezierCurveTo(0.025, 0.155, 0.055, 0.125, 0.04, 0.08);
+  s.bezierCurveTo(0.055, 0.09, 0.095, 0.08, 0.105, 0.03);
+  s.bezierCurveTo(0.115, -0.03, 0.08, -0.09, 0.03, -0.1);
+  s.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geom.translate(0, 0, -0.016);
+  return geom;
+}
+
+/**
  * テーパーのついたネック＆指板（カスタム台形板）
  */
 function createTaperedBoardGeometry(
@@ -440,6 +566,7 @@ function FenderJazzBassModel({
   const pickguardGeom = useMemo(() => createPickguardGeometry(), []);
   const controlPlateGeom = useMemo(() => createControlPlateGeometry(), []);
   const headstockGeom = useMemo(() => createHeadstockGeometry(), []);
+  const cloverKeyGeom = useMemo(() => createCloverKeyGeometry(), []);
 
   const fret20X = getFretWireX(TOTAL_FRETS) + 0.14;
   const neckBackGeom = useMemo(
@@ -638,19 +765,29 @@ function FenderJazzBassModel({
       {/* 4つのヴィンテージ・クローバーペグ */}
       {pegXPositions.map((px, idx) => (
         <group key={idx} position={[px, 0.36, 0.08]}>
-          {/* ポスト（弦を巻く軸） */}
-          <mesh position={[0, 0, 0.05]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.045, 0.052, 0.14, 14]} />
+          {/* 表面ブッシング（リング） */}
+          <mesh position={[0, 0, -0.01]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.072, 0.078, 0.024, 16]} />
             <meshStandardMaterial color={hardwareColor} metalness={0.95} roughness={0.14} />
           </mesh>
-          {/* ペグつまみ（上側に出る羽） */}
-          <mesh position={[0, 0.28, -0.04]}>
-            <boxGeometry args={[0.16, 0.22, 0.035]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.92} roughness={0.16} />
+          {/* ポスト（弦を巻く軸） */}
+          <mesh position={[0, 0, 0.065]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.046, 0.054, 0.16, 16]} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.95} roughness={0.14} />
           </mesh>
-          <mesh position={[0, 0.14, -0.04]}>
-            <cylinderGeometry args={[0.025, 0.025, 0.16, 10]} />
-            <meshStandardMaterial color={hardwareColor} metalness={0.92} roughness={0.16} />
+          {/* 裏面ペグプレート＆ギアベース */}
+          <mesh position={[0, -0.02, -0.21]}>
+            <boxGeometry args={[0.2, 0.24, 0.036]} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.92} roughness={0.18} />
+          </mesh>
+          {/* つまみ軸（ヘッド上端からしっかり突き出す） */}
+          <mesh position={[0, 0.24, -0.14]}>
+            <cylinderGeometry args={[0.028, 0.032, 0.34, 12]} />
+            <meshStandardMaterial color={hardwareColor} metalness={0.94} roughness={0.15} />
+          </mesh>
+          {/* クローバーペグつまみ（上側に出る羽） */}
+          <mesh geometry={cloverKeyGeom} position={[0, 0.48, -0.14]}>
+            <meshStandardMaterial color={hardwareColor} metalness={0.94} roughness={0.14} />
           </mesh>
         </group>
       ))}
@@ -746,28 +883,52 @@ function FenderJazzBassModel({
         BASS_PART_HOTSPOTS.map((part) => {
           const isFound = discoveredPartIds.includes(part.id);
           const isSelected = selectedPartId === part.id;
+          const pinColor = isSelected ? '#22D3EE' : isFound ? '#34D399' : '#38BDF8';
+          const p0 = new THREE.Vector3(...part.position);
+          const p1 = new THREE.Vector3(...part.labelPosition);
+          const stemVec = p1.clone().sub(p0);
+          const stemLen = stemVec.length();
+          const stemMid = p0.clone().add(p1).multiplyScalar(0.5);
+          const stemQuat = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            stemLen > 0.001 ? stemVec.clone().normalize() : new THREE.Vector3(0, 1, 0)
+          );
+
           return (
-            <Html
-              key={part.id}
-              position={part.position}
-              center
-              zIndexRange={[20, 0]}
-            >
-              <button
-                type="button"
-                onClick={() => onSelectPart?.(part)}
-                className={`group flex items-center gap-1 rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shadow-xl border ${
-                  isSelected
-                    ? 'bg-cyan-400 text-slate-950 border-white scale-110 shadow-cyan-400/50'
-                    : isFound
-                      ? 'bg-emerald-500/90 text-slate-950 border-emerald-200 hover:scale-105'
-                      : 'bg-slate-900/90 text-cyan-300 border-cyan-400/80 hover:bg-cyan-400 hover:text-slate-950 animate-pulse'
-                }`}
+            <group key={part.id}>
+              {/* 実際のパーツ位置を示す発光アンカー点 */}
+              <mesh position={part.position}>
+                <sphereGeometry args={[isSelected ? 0.075 : 0.055, 16, 16]} />
+                <meshBasicMaterial color={pinColor} />
+              </mesh>
+              {/* アンカー点からラベルへ伸びる細い引き出し線 */}
+              {stemLen > 0.08 && (
+                <mesh position={stemMid} quaternion={stemQuat}>
+                  <cylinderGeometry args={[0.012, 0.012, Math.max(0.05, stemLen - 0.12), 8]} />
+                  <meshBasicMaterial color={pinColor} transparent opacity={0.7} />
+                </mesh>
+              )}
+              <Html
+                position={part.labelPosition}
+                center
+                zIndexRange={[20, 0]}
               >
-                <span className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-current" />
-                {isFound ? `✓ ${part.name}` : `? ${part.name}`}
-              </button>
-            </Html>
+                <button
+                  type="button"
+                  onClick={() => onSelectPart?.(part)}
+                  className={`group flex items-center gap-1 rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shadow-xl border touch-none ${
+                    isSelected
+                      ? 'bg-cyan-400 text-slate-950 border-white scale-110 shadow-cyan-400/50'
+                      : isFound
+                        ? 'bg-emerald-500/90 text-slate-950 border-emerald-200 hover:scale-105'
+                        : 'bg-slate-900/90 text-cyan-300 border-cyan-400/80 hover:bg-cyan-400 hover:text-slate-950 animate-pulse'
+                  }`}
+                >
+                  <span className="inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-current" />
+                  {isFound ? `✓ ${part.name}` : `? ${part.name}`}
+                </button>
+              </Html>
+            </group>
           );
         })}
     </group>
@@ -778,6 +939,8 @@ export const Bass3D: React.FC<Bass3DProps> = ({
   finish,
   pickguard,
   cameraPreset,
+  cameraResetKey = 0,
+  focusPoint = null,
   highlights,
   vibratingStrings,
   showPartHotspots,
@@ -788,15 +951,15 @@ export const Bass3D: React.FC<Bass3DProps> = ({
   className = '',
 }) => {
   return (
-    <div className={`relative w-full h-full select-none ${className}`}>
+    <div className={`relative w-full h-full select-none touch-none ${className}`}>
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: CAMERA_TARGETS[cameraPreset].pos, fov: 36, near: 0.1, far: 60 }}
+        camera={{ position: CAMERA_TARGETS[cameraPreset].pos, fov: 36, near: 0.1, far: 90 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
       >
         <color attach="background" args={['#090C14']} />
-        <fog attach="fog" args={['#090C14', 16, 32]} />
+        <fog attach="fog" args={['#090C14', 34, 65]} />
 
         {/* スタジオ照明 */}
         <ambientLight intensity={0.45} />
@@ -846,7 +1009,7 @@ export const Bass3D: React.FC<Bass3DProps> = ({
           onFretClick={onFretClick}
         />
 
-        <CameraRig preset={cameraPreset} />
+        <CameraRig preset={cameraPreset} resetKey={cameraResetKey} focusPoint={focusPoint} />
       </Canvas>
     </div>
   );

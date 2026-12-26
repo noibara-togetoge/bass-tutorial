@@ -39,6 +39,7 @@ import {
   Bass3D,
   type ActiveFretHighlight,
   type BassPartHotspot,
+  type CameraFocusPoint,
 } from './Bass3D';
 import { RhythmHighway, type NoteHitState } from './RhythmHighway';
 import { BlackstarAmpGuide } from './BlackstarAmpGuide';
@@ -84,6 +85,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(
     lesson.defaultCamera ?? 'player'
   );
+  const [cameraResetKey, setCameraResetKey] = useState(0);
+  const [cameraFocus, setCameraFocus] = useState<CameraFocusPoint | null>(null);
+  const focusSeqRef = useRef(0);
 
   // World 0-1 パーツ探索状態
   const [discoveredParts, setDiscoveredParts] = useState<string[]>([]);
@@ -158,6 +162,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // レッスン切り替え時にリセット
   useEffect(() => {
     setCameraPreset(lesson.defaultCamera ?? 'player');
+    setCameraResetKey((k) => k + 1);
+    setCameraFocus(null);
     setDiscoveredParts([]);
     setSelectedPart(null);
     setPostureHighlights([]);
@@ -580,8 +586,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   );
 
   // World 0-1 パーツ探索ハンドラ
-  const handleSelectPart = (part: BassPartHotspot) => {
+  const handleSelectPart = (part: BassPartHotspot, focusCamera = false) => {
     setSelectedPart(part);
+    if (focusCamera) {
+      focusSeqRef.current += 1;
+      setCameraFocus({
+        pos: part.focusCamera.pos,
+        target: part.focusCamera.target,
+        key: focusSeqRef.current,
+      });
+    }
     void ensureAudioReady();
     playBassNote(3, discoveredParts.length % 5, { durationSec: 0.45, volume: 0.45 });
     triggerStringVibration(3, 0.6);
@@ -657,7 +671,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             <button
               key={cam.id}
               type="button"
-              onClick={() => setCameraPreset(cam.id)}
+              onClick={() => {
+                setCameraPreset(cam.id);
+                setCameraFocus(null);
+                setCameraResetKey((k) => k + 1);
+              }}
               className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 cameraPreset === cam.id
                   ? 'bg-cyan-500 text-slate-950 shadow'
@@ -668,6 +686,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               <span className="sm:hidden">{cam.shortLabel}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setCameraFocus(null);
+              setCameraResetKey((k) => k + 1);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            title="カメラ位置をリセット"
+            aria-label="カメラ位置をリセット"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
@@ -685,24 +715,35 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           finish={finish}
           pickguard={pickguard}
           cameraPreset={cameraPreset}
+          cameraResetKey={cameraResetKey}
+          focusPoint={cameraFocus}
           highlights={active3DHighlights}
           vibratingStrings={vibratingStrings}
           showPartHotspots={lesson.kind === 'explore-parts'}
           discoveredPartIds={discoveredParts}
           selectedPartId={selectedPart?.id ?? null}
-          onSelectPart={handleSelectPart}
+          onSelectPart={(part) => handleSelectPart(part, false)}
           onFretClick={handleFretClick}
         />
 
         {/* 3Dオーバーレイ：操作ヒント＆左手指カラー凡例 */}
-        <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 flex items-center gap-2 pointer-events-none max-w-[65%]">
+        <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 flex items-center gap-2 pointer-events-none max-w-[90%]">
           <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] font-mono text-slate-300 truncate">
             JAZZ BASS 3D • {finish.name}
           </span>
           <span className="hidden lg:inline px-2.5 py-1 rounded-lg bg-slate-950/65 backdrop-blur border border-white/10 text-[11px] text-slate-400 whitespace-nowrap">
-            ドラッグで回転 / フレットをクリックで試奏できます
+            ドラッグで回転 / 右ドラッグで移動 / ホイールで拡大縮小
           </span>
         </div>
+
+        {/* タッチ操作ヒント（スマホ・タブレット向け：指凡例がない画面に表示） */}
+        {lesson.kind !== 'rhythm-play' && lesson.kind !== 'posture-guide' && (
+          <div className="lg:hidden absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 pointer-events-none max-w-[calc(100%-20px)]">
+            <span className="inline-block px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] text-slate-300">
+              1本指: 回転 / 2本指: カメラ移動・拡大縮小
+            </span>
+          </div>
+        )}
 
         {/* 左手指カラー凡例（リズム演奏時・構え方ガイド時） */}
         {(lesson.kind === 'rhythm-play' || lesson.kind === 'posture-guide') && (
@@ -780,11 +821,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => handleSelectPart(p)}
+                      onClick={() => handleSelectPart(p, true)}
                       className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold border text-left transition-all cursor-pointer ${
-                        found
-                          ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200'
-                          : 'bg-slate-900/60 border-white/10 text-slate-400 hover:border-cyan-400/40'
+                        selectedPart?.id === p.id
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : found
+                            ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200'
+                            : 'bg-slate-900/60 border-white/10 text-slate-400 hover:border-cyan-400/40'
                       }`}
                     >
                       <CheckCircle2
