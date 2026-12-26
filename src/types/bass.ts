@@ -1,0 +1,124 @@
+/**
+ * 弦番号（日本のベース表記に完全一致）
+ * 4 = 4弦 (E1・一番太い)
+ * 3 = 3弦 (A1)
+ * 2 = 2弦 (D2)
+ * 1 = 1弦 (G2・一番細い)
+ */
+export type BassStringNumber = 4 | 3 | 2 | 1;
+
+/**
+ * 左手指番号
+ * 0 = 開放弦（左手は押さえない）
+ * 1 = 人差し指
+ * 2 = 中指
+ * 3 = 薬指
+ * 4 = 小指
+ */
+export type FingerNumber = 0 | 1 | 2 | 3 | 4;
+
+export type RightHandFinger = 'I' | 'M' | 'T'; // Index, Middle, Thumb
+
+export type NoteTechnique = 'normal' | 'mute' | 'ghost' | 'accent';
+
+export interface NoteEvent {
+  id: string;
+  /** 曲の開始からの拍位置（0始まり、例: 0, 0.5, 1, 2...） */
+  beat: number;
+  /** 音の長さ（拍単位、例: 1 = 4分音符, 0.5 = 8分音符） */
+  duration: number;
+  string: BassStringNumber;
+  fret: number;
+  finger: FingerNumber;
+  rightHand?: RightHandFinger;
+  technique?: NoteTechnique;
+  label?: string;
+}
+
+export type DrumGroove = 'metronome' | 'steady4' | 'rock8' | 'funk' | 'disco';
+
+export type LessonKind =
+  | 'explore-parts'
+  | 'amp-setup'
+  | 'tuner-quest'
+  | 'posture-guide'
+  | 'rhythm-play';
+
+export interface Lesson {
+  id: string;
+  worldId: number;
+  order: number;
+  title: string;
+  subtitle: string;
+  kind: LessonKind;
+  isBoss?: boolean;
+  xpReward: number;
+  bpm: number;
+  totalBeats: number;
+  groove: DrumGroove;
+  coachIntro: string;
+  tips: string[];
+  focusFrets?: [number, number];
+  defaultCamera?: CameraPreset;
+  notes: NoteEvent[];
+}
+
+export interface WorldDef {
+  id: number;
+  code: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  accentColor: string;
+  locked?: boolean;
+  comingSoonLabel?: string;
+}
+
+export type CameraPreset = 'player' | 'front' | 'neck' | 'full';
+
+export type PracticeMode = 'demo' | 'mic' | 'keyboard';
+
+export type JudgmentType = 'PERFECT' | 'GOOD' | 'MISS';
+
+export interface PitchReading {
+  frequency: number | null;
+  midi: number | null;
+  noteName: string | null;
+  cents: number;
+  rms: number;
+  clarity: number;
+  matchedString: BassStringNumber | null;
+}
+
+export interface BassFinish {
+  id: string;
+  name: string;
+  subtitle: string;
+  unlockLevel: number;
+  bodyStyle: 'sunburst' | 'solid' | 'metallic';
+  primaryColor: string;
+  secondaryColor?: string;
+  tertiaryColor?: string;
+  fretboardWood: 'rosewood' | 'maple';
+  hardwareColor: 'chrome' | 'gold';
+}
+
+export type PickguardStyle = 'tortoise' | 'white-pearl' | 'matte-black' | 'mint-green';
+
+export interface LessonRecord {
+  completed: boolean;
+  stars: 0 | 1 | 2 | 3;
+  bestAccuracy: number;
+  bestScore: number;
+  plays: number;
+}
+
+export interface UserProgress {
+  xp: number;
+  streakDays: number;
+  lastPracticeDate: string | null;
+  lessons: Record<string, LessonRecord>;
+  selectedFinishId: string;
+  selectedPickguard: PickguardStyle;
+  micSensitivity: number;
+}
