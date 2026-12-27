@@ -143,6 +143,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
   const [currentBeatInBar, setCurrentBeatInBar] = useState<number>(0);
   const [jamBeatsCount, setJamBeatsCount] = useState<number>(0);
   const [notesPlayedCount, setNotesPlayedCount] = useState<number>(0);
+  const [micNotesCount, setMicNotesCount] = useState<number>(0);
   const [lastPlayedNote, setLastPlayedNote] = useState<string | null>(null);
 
   // マイク判定
@@ -161,6 +162,9 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const lastScheduledEighthRef = useRef<number>(-1);
+  const prevMicMidiRef = useRef<number | null>(null);
+  const micWasSilentRef = useRef<boolean>(true);
+  const lastMicCountMsRef = useRef<number>(0);
 
   const activeScale = useMemo(
     () => SCALE_PRESETS.find((s) => s.id === scaleId) ?? SCALE_PRESETS[0],
@@ -251,18 +255,34 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     };
   }, [isPlaying, bpm, groove]);
 
-  // マイク監視ループ
+  // マイク監視ループ（実機演奏の検出音数をカウント）
   useEffect(() => {
     if (!micActive) return;
     let id: number;
     const poll = () => {
       const reading = sharedPitchDetector.read(micSensitivity);
       setPitchReading(reading);
+      if (reading.midi === null) {
+        micWasSilentRef.current = true;
+      } else {
+        const now = performance.now();
+        const isNewOnset =
+          micWasSilentRef.current || reading.midi !== prevMicMidiRef.current;
+        if (isNewOnset && now - lastMicCountMsRef.current >= 220) {
+          lastMicCountMsRef.current = now;
+          prevMicMidiRef.current = reading.midi;
+          micWasSilentRef.current = false;
+          setMicNotesCount((c) => c + 1);
+          if (reading.matchedString) {
+            onStringVibrate(reading.matchedString, 0.85);
+          }
+        }
+      }
       id = requestAnimationFrame(poll);
     };
     id = requestAnimationFrame(poll);
     return () => cancelAnimationFrame(id);
-  }, [micActive, micSensitivity]);
+  }, [micActive, micSensitivity, onStringVibrate]);
 
   const handleToggleDrums = async () => {
     if (isPlaying) {
@@ -287,7 +307,9 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
       setMicActive(true);
     } catch {
       setMicActive(false);
-      setMicError('マイク許可が得られませんでした。下のタッチ指板パッドでそのままジャム演奏できます！');
+      setMicError(
+        'マイク許可が得られませんでした。セッションのクリアには実機マイク判定が必要です（タッチ指板パッドでの試奏はそのまま楽しめます）。'
+      );
     }
   };
 
@@ -324,7 +346,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     return { text: '経過音（次で解決！）', cls: 'bg-slate-700 text-slate-200' };
   }, [micActive, pitchReading.midi, isInScale]);
 
-  const canCompleteSession = notesPlayedCount >= 4 || jamBeatsCount >= 8;
+  const canCompleteSession = micNotesCount >= 4;
 
   return (
     <div className="space-y-4">
@@ -611,9 +633,12 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
           <div className="text-xs text-slate-300">
             <div className="font-bold text-white text-sm">フリージャム・セッション記録</div>
             <div className="text-slate-400 mt-0.5">
-              弾いた音数: <strong className="text-cyan-300 font-mono">{notesPlayedCount}</strong>{' '}
-              / ドラム拍数: <strong className="text-rose-300 font-mono">{jamBeatsCount}</strong>
-              {!canCompleteSession && '（4音以上鳴らすか、ドラムを8拍再生すると完了できます）'}
+              マイク検出音数:{' '}
+              <strong className="text-emerald-300 font-mono">{micNotesCount} / 4</strong>
+              {' / '}試奏タップ: <strong className="text-cyan-300 font-mono">{notesPlayedCount}</strong>
+              {' / '}ドラム拍数: <strong className="text-rose-300 font-mono">{jamBeatsCount}</strong>
+              {!canCompleteSession &&
+                '（クリアには「実機マイクでセッションする」をONにして4音以上演奏する必要があります）'}
             </div>
           </div>
           <button

@@ -71,6 +71,17 @@ const CAMERA_OPTIONS: { id: CameraPreset; label: string; shortLabel: string }[] 
   { id: 'full', label: '全体', shortLabel: '全体' },
 ];
 
+const MIN_CLEAR_ACCURACY = 50;
+
+interface ResultModalState {
+  status: 'cleared' | 'failed' | 'demo-finished' | 'keyboard-finished';
+  stars: 0 | 1 | 2 | 3;
+  accuracy: number;
+  score: number;
+  maxCombo: number;
+  xpGained: number;
+}
+
 export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   lesson,
   finish,
@@ -135,19 +146,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   });
 
   // 結果モーダル
-  const [resultModal, setResultModal] = useState<{
-    stars: 1 | 2 | 3;
-    accuracy: number;
-    score: number;
-    maxCombo: number;
-    xpGained: number;
-  } | null>(null);
+  const [resultModal, setResultModal] = useState<ResultModalState | null>(null);
 
   // 内部再生トラッキング用 Ref
   const rafRef = useRef<number | null>(null);
   const startAudioTimeRef = useRef<number>(0);
   const scheduledNotesRef = useRef<Set<string>>(new Set());
   const scheduledDrumsRef = useRef<Set<number>>(new Set());
+  const demoTimeoutsRef = useRef<number[]>([]);
   const noteStatesRef = useRef<Record<string, NoteHitState>>({});
   const comboRef = useRef(0);
   const maxComboRef = useRef(0);
@@ -155,12 +161,20 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const judgmentSeqRef = useRef(0);
   const currentBeatRef = useRef(-4);
   const prevMicRmsRef = useRef(0);
+  const lastSoundBeatRef = useRef(-Infinity);
+  const micRunValidRef = useRef(false);
+
+  const clearDemoTimeouts = useCallback(() => {
+    demoTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    demoTimeoutsRef.current = [];
+  }, []);
 
   const effectiveBpm = Math.max(40, Math.round((lesson.bpm * tempoPercent) / 100));
   const secPerBeat = 60 / effectiveBpm;
 
   // レッスン切り替え時にリセット
   useEffect(() => {
+    clearDemoTimeouts();
     setCameraPreset(lesson.defaultCamera ?? 'player');
     setCameraResetKey((k) => k + 1);
     setCameraFocus(null);
@@ -184,15 +198,18 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setTempoPercent(100);
     scheduledNotesRef.current.clear();
     scheduledDrumsRef.current.clear();
-  }, [lesson]);
+    lastSoundBeatRef.current = -Infinity;
+    micRunValidRef.current = false;
+  }, [lesson, clearDemoTimeouts]);
 
   // アンマウント時にマイクとアニメーションを停止
   useEffect(() => {
     return () => {
+      clearDemoTimeouts();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       sharedPitchDetector.stop();
     };
-  }, []);
+  }, [clearDemoTimeouts]);
 
   // 弦の振動減衰アニメーション
   useEffect(() => {
@@ -248,59 +265,78 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setLastJudgment({ type, id: judgmentSeqRef.current });
   }, []);
 
-  // リズムレッスン完了処理
+  // リズムレッスン完了処理（クリアには必ずマイク判定が必要）
   const finishRhythmRun = useCallback(() => {
+    clearDemoTimeouts();
     setIsPlaying(false);
     const total = Math.max(1, lesson.notes.length);
     const states = Object.values(noteStatesRef.current);
     const hits = states.filter((s) => s.status === 'hit').length;
-    const accuracy =
-      practiceMode === 'demo' ? 100 : Math.round((hits / total) * 100);
-    const stars: 1 | 2 | 3 =
-      practiceMode === 'demo'
-        ? 2
-        : accuracy >= 88
-          ? 3
-          : accuracy >= 65
-            ? 2
-            : 1;
-    const finalScore = practiceMode === 'demo' ? total * 80 : scoreRef.current;
+    const accuracy = Math.round((hits / total) * 100);
+
+    // お手本モード：再生のみでクリアとしない
+    if (practiceMode === 'demo') {
+      setResultModal({
+        status: 'demo-finished',
+        stars: 0,
+        accuracy: 0,
+        score: 0,
+        maxCombo: 0,
+        xpGained: 0,
+      });
+      return;
+    }
+
+    // タッチ試奏モード：練習専用のためクリアとしない
+    if (practiceMode === 'keyboard') {
+      setResultModal({
+        status: 'keyboard-finished',
+        stars: 0,
+        accuracy,
+        score: scoreRef.current,
+        maxCombo: maxComboRef.current,
+        xpGained: 0,
+      });
+      return;
+    }
+
+    // マイク判定モード：マイクが有効な状態で正答率基準を満たした場合のみクリア
+    const passed =
+      micRunValidRef.current &&
+      sharedPitchDetector.isActive() &&
+      hits > 0 &&
+      accuracy >= MIN_CLEAR_ACCURACY;
+
+    if (!passed) {
+      setResultModal({
+        status: 'failed',
+        stars: 0,
+        accuracy,
+        score: scoreRef.current,
+        maxCombo: maxComboRef.current,
+        xpGained: 0,
+      });
+      return;
+    }
+
+    const stars: 1 | 2 | 3 = accuracy >= 88 ? 3 : accuracy >= 65 ? 2 : 1;
+    const finalScore = scoreRef.current;
 
     playSuccessChime(true);
     const { xpGained } = onLessonComplete(lesson.id, stars, accuracy, finalScore);
     setResultModal({
+      status: 'cleared',
       stars,
       accuracy,
       score: finalScore,
-      maxCombo: practiceMode === 'demo' ? total : maxComboRef.current,
+      maxCombo: maxComboRef.current,
       xpGained,
     });
-  }, [lesson.id, lesson.notes.length, onLessonComplete, practiceMode]);
-
-  // モード切替時のマイク制御
-  const handleSwitchMode = async (mode: PracticeMode) => {
-    setMicError(null);
-    setPracticeMode(mode);
-    if (mode === 'mic') {
-      try {
-        await sharedPitchDetector.start();
-        setMicActive(true);
-        setGuideBassEnabled(false); // マイク判定時は自分の音を聴きやすくするためデフォルトOFF
-      } catch {
-        setMicActive(false);
-        setMicError(
-          'マイク許可が得られませんでした。ブラウザのマイク設定を確認するか、「ガイド＆キーボード」モードをお試しください。'
-        );
-      }
-    } else {
-      sharedPitchDetector.stop();
-      setMicActive(false);
-      if (mode === 'demo') setGuideBassEnabled(true);
-    }
-  };
+  }, [clearDemoTimeouts, lesson.id, lesson.notes.length, onLessonComplete, practiceMode]);
 
   // 再生開始・一時停止・リスタート
   const resetRun = useCallback(() => {
+    clearDemoTimeouts();
     setIsPlaying(false);
     setCurrentBeat(-4);
     currentBeatRef.current = -4;
@@ -316,17 +352,68 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setResultModal(null);
     scheduledNotesRef.current.clear();
     scheduledDrumsRef.current.clear();
-  }, []);
+    lastSoundBeatRef.current = -Infinity;
+    micRunValidRef.current = false;
+  }, [clearDemoTimeouts]);
+
+  // モード切替時のマイク制御（途中切替での不正クリアを防ぐため常にリセット）
+  const handleSwitchMode = async (mode: PracticeMode) => {
+    setMicError(null);
+    resetRun();
+    setPracticeMode(mode);
+    if (mode === 'mic') {
+      try {
+        await sharedPitchDetector.start();
+        setMicActive(true);
+        setGuideBassEnabled(false); // マイク判定時は自分の音を聴きやすくするためデフォルトOFF
+      } catch {
+        setMicActive(false);
+        setMicError(
+          'マイク許可が得られませんでした。ステージをクリアするにはマイク判定が必要なため、ブラウザのマイク設定を確認してください（リズム確認には「お手本」「タッチ試奏」が使えます）。'
+        );
+      }
+    } else {
+      sharedPitchDetector.stop();
+      setMicActive(false);
+      if (mode === 'demo') setGuideBassEnabled(true);
+    }
+  };
 
   const handleTogglePlay = async () => {
     if (isPlaying) {
+      clearDemoTimeouts();
       setIsPlaying(false);
       return;
     }
     const ctx = await ensureAudioReady();
+
+    if (practiceMode === 'mic' && !sharedPitchDetector.isActive()) {
+      try {
+        setMicError(null);
+        await sharedPitchDetector.start();
+        setMicActive(true);
+      } catch {
+        setMicActive(false);
+        setMicError(
+          'マイクが有効になっていません。マイク判定を開始するにはブラウザのマイク許可をONにしてください。'
+        );
+        return;
+      }
+    }
+
+    const startingFresh = Boolean(resultModal) || currentBeatRef.current >= lesson.totalBeats || currentBeatRef.current <= -4;
     if (resultModal || currentBeatRef.current >= lesson.totalBeats) {
       resetRun();
     }
+
+    if (practiceMode === 'mic') {
+      if (startingFresh) {
+        micRunValidRef.current = sharedPitchDetector.isActive();
+      }
+    } else {
+      micRunValidRef.current = false;
+    }
+
     const resumeBeat = currentBeatRef.current >= lesson.totalBeats ? -4 : currentBeatRef.current;
     // resumeBeat が現在時刻になるように開始基準時刻を逆算
     startAudioTimeRef.current = ctx.currentTime - (resumeBeat + 4) * secPerBeat;
@@ -391,13 +478,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
           if (practiceMode === 'demo') {
             const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
-            window.setTimeout(() => {
+            const timeoutId = window.setTimeout(() => {
               triggerStringVibration(
                 note.string,
                 note.technique === 'mute' || note.technique === 'ghost' ? 0.35 : 0.95
               );
-              applyJudgment(note.id, 'PERFECT');
+              noteStatesRef.current[note.id] = { status: 'hit' };
+              setNoteStates({ ...noteStatesRef.current });
             }, delayMs);
+            demoTimeoutsRef.current.push(timeoutId);
           }
         }
       }
@@ -407,18 +496,22 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         const reading = sharedPitchDetector.read(micSensitivity);
         setPitchReading(reading);
 
+        if (reading.rms >= micSensitivity) {
+          lastSoundBeatRef.current = beat;
+        }
         const rmsDrop = prevMicRmsRef.current > micSensitivity * 1.4 && reading.rms < micSensitivity * 0.9;
         prevMicRmsRef.current = reading.rms;
 
-        // 判定窓内（±0.38拍）の未判定ノーツをチェック
+        // 判定窓内（±0.42拍）の未判定ノーツをチェック
         for (const note of lesson.notes) {
           if (noteStatesRef.current[note.id]) continue;
           const diff = beat - note.beat;
           if (Math.abs(diff) <= 0.42) {
             let matched = false;
             if (note.technique === 'mute') {
-              // ミュートノーツ：音が止まった（音量低下）または軽く止めた反応でOK
-              matched = rmsDrop || reading.rms < micSensitivity * 1.1;
+              // ミュートノーツ：直前に音が鳴っており、そこから音が止まった（音量低下）場合にOK
+              const hadRecentSound = beat - lastSoundBeatRef.current <= 2.5;
+              matched = rmsDrop || (hadRecentSound && reading.rms < micSensitivity * 1.1);
             } else if (note.technique === 'ghost') {
               // ゴーストノート：パーカッシブな打音（音量スパイクまたはミュートアタック）でOK
               matched = reading.rms >= micSensitivity * 0.85 || rmsDrop;
@@ -446,11 +539,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       // 5) 曲の終端処理（ループ or クリア）
       if (beat >= lesson.totalBeats + 1.0) {
         if (loopEnabled) {
+          clearDemoTimeouts();
           startAudioTimeRef.current = ctx.currentTime - 2 * secPerBeat; // 2拍準備してループ
           scheduledNotesRef.current.clear();
           scheduledDrumsRef.current.clear();
           noteStatesRef.current = {};
           setNoteStates({});
+          lastSoundBeatRef.current = -Infinity;
         } else {
           finishRhythmRun();
           return;
@@ -462,6 +557,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
     rafRef.current = requestAnimationFrame(tick);
     return () => {
+      clearDemoTimeouts();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [
@@ -473,6 +569,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     practiceMode,
     micSensitivity,
     loopEnabled,
+    clearDemoTimeouts,
     triggerStringVibration,
     applyJudgment,
     finishRhythmRun,
@@ -608,10 +705,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     }
   };
 
-  // World 0 系（パーツ探索・アンプ・チューナー・構え方）の完了処理
+  // World 0 系（パーツ探索・アンプ・チューナー・構え方）＆フリージャムの完了処理
   const completeNonRhythmLesson = () => {
     const { xpGained } = onLessonComplete(lesson.id, 3, 100, 1000);
     setResultModal({
+      status: 'cleared',
       stars: 3,
       accuracy: 100,
       score: 1000,
@@ -766,12 +864,21 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         {/* リアルタイムスコア表示（リズム演奏時） */}
         {lesson.kind === 'rhythm-play' && (
           <div className="absolute top-3 right-3 flex items-center gap-2 pointer-events-none">
-            <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur border border-white/10 text-right">
-              <div className="text-[10px] font-mono text-slate-400">SCORE</div>
-              <div className="text-sm font-mono font-black text-white">
-                {score.toLocaleString()}
+            {practiceMode === 'demo' ? (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur border border-cyan-400/30 text-right">
+                <div className="text-[10px] font-mono text-cyan-300 font-bold">DEMO MODE</div>
+                <div className="text-[11px] font-bold text-slate-300">お手本（クリア対象外）</div>
               </div>
-            </div>
+            ) : (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur border border-white/10 text-right">
+                <div className="text-[10px] font-mono text-slate-400">
+                  {practiceMode === 'mic' ? 'MIC SCORE' : 'PRACTICE SCORE'}
+                </div>
+                <div className="text-sm font-mono font-black text-white">
+                  {score.toLocaleString()}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -971,6 +1078,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     <MicOff className="w-3.5 h-3.5 shrink-0" />
                   )}
                   マイク判定
+                  <span
+                    className={`hidden sm:inline text-[9px] font-black px-1.5 py-0.2 rounded ${
+                      practiceMode === 'mic'
+                        ? 'bg-slate-950/20 text-slate-950'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    クリア必須
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1031,6 +1147,24 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* お手本モード案内バー */}
+            {practiceMode === 'demo' && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 sm:px-4 py-2.5 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-xs">
+                <span className="text-cyan-100">
+                  <strong className="text-cyan-300">お手本モード（クリア対象外）</strong>
+                  ：お手本を再生しただけではクリアになりません。リズムを覚えたら「マイク判定」で演奏してクリアしましょう！
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('mic')}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  マイク判定へ切替
+                </button>
+              </div>
+            )}
 
             {/* マイク判定モード用ライブモニターバー */}
             {practiceMode === 'mic' && (
@@ -1109,9 +1243,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
                 <div className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-400/25 text-[11px] sm:text-xs text-purple-200 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    タイミングに合わせて上の4弦パッドをタップ（PCは A / S / D / F / Space）で演奏できます！
+                    <strong className="text-purple-100">練習専用（クリア対象外）</strong>
+                    ：4弦パッドをタップ（PCは A / S / D / F / Space）でリズム確認できます。クリアには「マイク判定」が必要です。
                   </span>
-                  <span className="text-slate-400 hidden sm:inline">深夜の練習やリズム確認にぴったり</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('mic')}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] transition-colors cursor-pointer shrink-0"
+                  >
+                    マイク判定へ切替
+                  </button>
                 </div>
               </div>
             )}
@@ -1141,82 +1282,222 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         </div>
       </div>
 
-      {/* ======== クリア結果モーダル ======== */}
+      {/* ======== 結果モーダル（クリア / クリア未達成 / お手本完了 / 試奏完了） ======== */}
       {resultModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#101522] border border-cyan-400/35 p-6 text-center shadow-2xl">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold mb-3">
-              STAGE CLEAR!
-            </div>
-            <h3 className="text-2xl font-black text-white mb-1">{lesson.title}</h3>
-            <p className="text-xs text-slate-400 mb-5">
-              ナイスグルーヴ！一歩ずつ確実にベーシストへ近づいています！
-            </p>
-
-            {/* ★評価 */}
-            <div className="flex items-center justify-center gap-3 mb-5">
-              {[1, 2, 3].map((s) => (
-                <Star
-                  key={s}
-                  className={`w-11 h-11 transition-all ${
-                    s <= resultModal.stars
-                      ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_16px_rgba(251,191,36,0.75)] scale-110'
-                      : 'text-slate-700'
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 mb-5">
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
-                <div className="text-[10px] font-mono text-slate-400">ACCURACY</div>
-                <div className="text-lg font-mono font-black text-white">
-                  {resultModal.accuracy}%
+          <div
+            className={`w-full max-w-md rounded-3xl bg-[#101522] border p-6 text-center shadow-2xl ${
+              resultModal.status === 'cleared'
+                ? 'border-cyan-400/35'
+                : resultModal.status === 'failed'
+                  ? 'border-amber-400/35'
+                  : 'border-white/15'
+            }`}
+          >
+            {resultModal.status === 'cleared' && (
+              <>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold mb-3">
+                  STAGE CLEAR!
                 </div>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
-                <div className="text-[10px] font-mono text-slate-400">SCORE</div>
-                <div className="text-lg font-mono font-black text-cyan-300">
-                  {resultModal.score}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/30">
-                <div className="text-[10px] font-mono text-emerald-300">XP GAINED</div>
-                <div className="text-lg font-mono font-black text-emerald-300">
-                  +{resultModal.xpGained}
-                </div>
-              </div>
-            </div>
+                <h3 className="text-2xl font-black text-white mb-1">{lesson.title}</h3>
+                <p className="text-xs text-slate-400 mb-5">
+                  ナイスグルーヴ！一歩ずつ確実にベーシストへ近づいています！
+                </p>
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={resetRun}
-                className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
-              >
-                もう一度練習
-              </button>
-              {hasNextLesson && onNextLesson ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResultModal(null);
-                    onNextLesson();
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 cursor-pointer"
-                >
-                  次のレッスンへ →
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm cursor-pointer"
-                >
-                  マップへ戻る
-                </button>
-              )}
-            </div>
+                {/* ★評価 */}
+                <div className="flex items-center justify-center gap-3 mb-5">
+                  {[1, 2, 3].map((s) => (
+                    <Star
+                      key={s}
+                      className={`w-11 h-11 transition-all ${
+                        s <= resultModal.stars
+                          ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_16px_rgba(251,191,36,0.75)] scale-110'
+                          : 'text-slate-700'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 mb-5">
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">ACCURACY</div>
+                    <div className="text-lg font-mono font-black text-white">
+                      {resultModal.accuracy}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">SCORE</div>
+                    <div className="text-lg font-mono font-black text-cyan-300">
+                      {resultModal.score}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/30">
+                    <div className="text-[10px] font-mono text-emerald-300">XP GAINED</div>
+                    <div className="text-lg font-mono font-black text-emerald-300">
+                      +{resultModal.xpGained}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={resetRun}
+                    className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
+                  >
+                    もう一度練習
+                  </button>
+                  {hasNextLesson && onNextLesson ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResultModal(null);
+                        onNextLesson();
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 cursor-pointer"
+                    >
+                      次のレッスンへ →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onBack}
+                      className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm cursor-pointer"
+                    >
+                      マップへ戻る
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {resultModal.status === 'demo-finished' && (
+              <>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold mb-3">
+                  DEMO FINISHED
+                </div>
+                <h3 className="text-xl font-black text-white mb-2">お手本の再生が完了しました</h3>
+                <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                  お手本の再生だけではステージクリアになりません。
+                  <br />
+                  クリアするには<strong className="text-emerald-300">「マイク判定」モード</strong>
+                  に切り替えて、実機のベースで演奏してください！
+                </p>
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200 mb-5">
+                  クリア条件：マイク判定で正答率 <strong>{MIN_CLEAR_ACCURACY}%</strong> 以上
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={resetRun}
+                    className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
+                  >
+                    もう一度お手本を聴く
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('mic')}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Mic className="w-4 h-4" />
+                    マイク判定で挑戦する
+                  </button>
+                </div>
+              </>
+            )}
+
+            {resultModal.status === 'keyboard-finished' && (
+              <>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-300 font-mono text-xs font-bold mb-3">
+                  PRACTICE COMPLETE
+                </div>
+                <h3 className="text-xl font-black text-white mb-1">タッチ試奏完了（クリア対象外）</h3>
+                <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                  リズムの確認お疲れさまです！ステージクリアとXP獲得には
+                  <strong className="text-emerald-300">「マイク判定」モード</strong>での実機演奏が必要です。
+                </p>
+                <div className="grid grid-cols-2 gap-2 mb-5">
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">PRACTICE ACCURACY</div>
+                    <div className="text-lg font-mono font-black text-white">
+                      {resultModal.accuracy}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">PRACTICE SCORE</div>
+                    <div className="text-lg font-mono font-black text-purple-300">
+                      {resultModal.score}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={resetRun}
+                    className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
+                  >
+                    もう一度試奏する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('mic')}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Mic className="w-4 h-4" />
+                    マイク判定で挑戦する
+                  </button>
+                </div>
+              </>
+            )}
+
+            {resultModal.status === 'failed' && (
+              <>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold mb-3">
+                  TRY AGAIN
+                </div>
+                <h3 className="text-xl font-black text-white mb-1">あと少し！クリア未達成</h3>
+                <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                  クリアにはマイク判定で正答率 <strong>{MIN_CLEAR_ACCURACY}%以上</strong> が必要です。
+                  テンポをゆっくりにしたり、マイク感度を調整して再挑戦しよう！
+                </p>
+                <div className="grid grid-cols-3 gap-2 mb-5">
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">ACCURACY</div>
+                    <div className="text-lg font-mono font-black text-amber-300">
+                      {resultModal.accuracy}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">TARGET</div>
+                    <div className="text-lg font-mono font-black text-emerald-300">
+                      {MIN_CLEAR_ACCURACY}%
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
+                    <div className="text-[10px] font-mono text-slate-400">SCORE</div>
+                    <div className="text-lg font-mono font-black text-white">
+                      {resultModal.score}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('demo')}
+                    className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
+                  >
+                    お手本を確認する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetRun}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer"
+                  >
+                    もう一度挑戦する
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

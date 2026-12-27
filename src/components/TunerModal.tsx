@@ -98,7 +98,7 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
       setMicOn(true);
     } catch {
       setMicError(
-        'マイクへのアクセスが許可されませんでした。ブラウザの権限を確認するか、下の「お手本音を鳴らす」で耳合わせもできます。'
+        'マイクへのアクセスが許可されませんでした。クエストのクリアにはマイク判定が必要なため、ブラウザの権限を確認してください（下の「お手本を聴く」で基準音の確認はできます）。'
       );
     }
   };
@@ -121,10 +121,10 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
   const needlePercent = ((clampedCents + 50) / 100) * 100;
   const isInTune = reading.frequency !== null && Math.abs(displayCents) <= 12;
 
-  const markManualTuned = (strNum: BassStringNumber) => {
+  // お手本音は確認再生のみ（マイクで合わせた弦だけがクリア対象になる）
+  const playStringReference = (strNum: BassStringNumber) => {
     playReferenceTone(strNum);
     setTargetString(strNum);
-    setTunedStrings((prev) => (prev.includes(strNum) ? prev : [...prev, strNum]));
   };
 
   const allTuned = tunedStrings.length === 4;
@@ -285,7 +285,7 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => markManualTuned(strNum)}
+                onClick={() => playStringReference(strNum)}
                 className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
               >
                 <Volume2 className="w-3.5 h-3.5" />
@@ -300,7 +300,7 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
       {isQuestMode && (
         <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-400">
-            4本の弦をマイクで合わせるか、お手本音で確認するとクリア！（{tunedStrings.length}/4 完了）
+            マイクをONにして4本の弦をすべて合わせるとクリア！（{tunedStrings.length}/4 完了・お手本再生のみではクリアになりません）
           </div>
           <button
             type="button"
