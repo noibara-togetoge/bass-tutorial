@@ -28,7 +28,7 @@ import {
 import { ensureAudioReady, getAudioContext } from '../audio/AudioManager';
 import { playBassNote, playSuccessChime } from '../audio/BassSynth';
 import { playBackingChord } from '../audio/BandSynth';
-import { scheduleDrumEighthStep } from '../audio/DrumSynth';
+import { scheduleDrumSixteenthStep } from '../audio/DrumSynth';
 import { sharedPitchDetector } from '../audio/PitchDetector';
 import type { ActiveFretHighlight } from './Bass3D';
 
@@ -45,64 +45,64 @@ interface ScalePreset {
 
 const SCALE_PRESETS: ScalePreset[] = [
   {
-    id: 'e-minor-penta',
-    name: 'E マイナー・ペンタトニック',
-    subtitle: 'ロック・ファンク・スラップ最強の5音階（開放弦フル活用）',
-    rootPc: 4,
-    intervals: [0, 3, 5, 7, 10],
-    recommendedGroove: 'funk',
-    recommendedBpm: 96,
-    recommendedJamId: 'funk-em-a7',
+    id: 'd-harmonic-minor',
+    name: 'D ハーモニック・マイナー（Yngwie風）',
+    subtitle: 'C#の導音がドラマチック！ネオクラシカルメタル最強音階',
+    rootPc: 2,
+    intervals: [0, 2, 3, 5, 7, 8, 11],
+    recommendedGroove: 'neoclassical',
+    recommendedBpm: 112,
+    recommendedJamId: 'neoclassical-dm',
   },
   {
-    id: 'e-blues',
-    name: 'E ブルース・スケール',
-    subtitle: 'ブルーノート(B♭)を足した渋いグルーヴ',
-    rootPc: 4,
-    intervals: [0, 3, 5, 6, 7, 10],
-    recommendedGroove: 'shuffle',
-    recommendedBpm: 92,
-    recommendedJamId: 'blues-e7',
-  },
-  {
-    id: 'a-minor-penta',
-    name: 'A マイナー・ペンタトニック',
-    subtitle: 'J-ROCK・ポップスで超定番',
-    rootPc: 9,
-    intervals: [0, 3, 5, 7, 10],
-    recommendedGroove: 'rock8',
-    recommendedBpm: 100,
-    recommendedJamId: 'citypop-am',
-  },
-  {
-    id: 'c-major',
-    name: 'C メジャー・スケール',
-    subtitle: '明るく爽やかな王道ポップス進行にぴったり',
+    id: 'c-minor-citypop',
+    name: 'C マイナー（丸サ進行シティポップ）',
+    subtitle: 'A♭M7→G7#5→Cm9！都会的でメロウな極上セッション',
     rootPc: 0,
-    intervals: [0, 2, 4, 5, 7, 9, 11],
-    recommendedGroove: 'disco',
-    recommendedBpm: 104,
-    recommendedJamId: 'pop-c-g-am-f',
+    intervals: [0, 2, 3, 5, 7, 8, 10],
+    recommendedGroove: 'citypop',
+    recommendedBpm: 96,
+    recommendedJamId: 'citypop-marusa',
   },
   {
-    id: 'g-major-penta',
-    name: 'G メジャー・ペンタトニック',
-    subtitle: '明るいロック・軽快な8ビートに',
-    rootPc: 7,
-    intervals: [0, 2, 4, 7, 9],
-    recommendedGroove: 'rock8',
-    recommendedBpm: 100,
-    recommendedJamId: 'rock-em-c-g-d',
+    id: 'fs-minor-jpop',
+    name: 'F# マイナー（王道J-POP / アニソン）',
+    subtitle: 'DM7→E6→C#m7→F#m7！現代J-ROCKで激熱セッション',
+    rootPc: 6,
+    intervals: [0, 2, 3, 5, 7, 8, 10],
+    recommendedGroove: 'jpop',
+    recommendedBpm: 102,
+    recommendedJamId: 'jpop-royal-fsm',
   },
   {
     id: 'd-dorian',
-    name: 'D ドリアン（シティポップ＆ファンク）',
-    subtitle: 'おしゃれなスラップや大人っぽいセッションに最適',
+    name: 'D ドリアン（都会派フュージョン）',
+    subtitle: '6度のB音がオシャレ！カシオペア＆スラップに最適',
     rootPc: 2,
     intervals: [0, 2, 3, 5, 7, 9, 10],
+    recommendedGroove: 'citypop',
+    recommendedBpm: 98,
+    recommendedJamId: 'dorian-dm9-g13',
+  },
+  {
+    id: 'e-harmonic-minor',
+    name: 'E ハーモニック・マイナー（バロック）',
+    subtitle: '開放4弦Eをフル活用！D#が燃える様式美メタル',
+    rootPc: 4,
+    intervals: [0, 2, 3, 5, 7, 8, 11],
+    recommendedGroove: 'neoclassical',
+    recommendedBpm: 114,
+    recommendedJamId: 'baroque-em',
+  },
+  {
+    id: 'e-minor-penta',
+    name: 'E マイナー・ペンタ（スラップ＆ファンク）',
+    subtitle: '開放弦バチバチ！どんなロック／ファンクにも即対応',
+    rootPc: 4,
+    intervals: [0, 3, 5, 7, 10],
     recommendedGroove: 'slap',
     recommendedBpm: 98,
-    recommendedJamId: 'dorian-dm7-g7',
+    recommendedJamId: 'funk-em-a7',
   },
 ];
 
@@ -116,85 +116,86 @@ interface JamBackingPreset {
 const JAM_BACKING_PRESETS: JamBackingPreset[] = [
   {
     id: 'off',
-    label: 'ギターOFF',
+    label: '伴奏OFF',
     style: 'pad',
     bars: [],
   },
   {
+    id: 'neoclassical-dm',
+    label: 'ネオクラ (Dm→B♭→Gm→A7♭9)',
+    style: 'harpsichord',
+    bars: [
+      { symbol: 'Dm', notes: [57, 62, 65, 69] },
+      { symbol: 'B♭', notes: [57, 58, 62, 65] },
+      { symbol: 'Gm', notes: [55, 58, 62, 67] },
+      { symbol: 'A7♭9', notes: [55, 58, 61, 64] },
+    ],
+  },
+  {
+    id: 'citypop-marusa',
+    label: '丸サ進行 (A♭M7→G7#5→Cm9→E♭13)',
+    style: 'rhodes',
+    bars: [
+      { symbol: 'A♭M7', notes: [55, 56, 60, 63] },
+      { symbol: 'G7#5', notes: [59, 63, 65, 67] },
+      { symbol: 'Cm9', notes: [58, 62, 63, 67] },
+      { symbol: 'B♭m7/E♭', notes: [58, 60, 63, 67] },
+    ],
+  },
+  {
+    id: 'jpop-royal-fsm',
+    label: '王道J-POP (DM7→E6→C#m7→F#m7)',
+    style: 'synth-brass',
+    bars: [
+      { symbol: 'DM7', notes: [57, 61, 62, 66] },
+      { symbol: 'E6', notes: [56, 59, 61, 64] },
+      { symbol: 'C#m7', notes: [56, 59, 61, 64] },
+      { symbol: 'F#m7', notes: [57, 61, 64, 66] },
+    ],
+  },
+  {
+    id: 'baroque-em',
+    label: 'バロック (Em→D→CM7→B7)',
+    style: 'harpsichord',
+    bars: [
+      { symbol: 'Em', notes: [55, 59, 64, 67] },
+      { symbol: 'D', notes: [57, 62, 66, 69] },
+      { symbol: 'CM7', notes: [59, 60, 64, 67] },
+      { symbol: 'B7', notes: [57, 59, 63, 66] },
+    ],
+  },
+  {
+    id: 'dorian-dm9-g13',
+    label: 'フュージョン (Dm9→G13)',
+    style: 'rhodes',
+    bars: [
+      { symbol: 'Dm9', notes: [57, 60, 64, 65] },
+      { symbol: 'Dm9', notes: [57, 60, 64, 65] },
+      { symbol: 'G13', notes: [57, 59, 64, 65] },
+      { symbol: 'G13', notes: [57, 59, 64, 65] },
+    ],
+  },
+  {
     id: 'funk-em-a7',
-    label: 'ファンク (Em7→A7)',
+    label: 'ファンク (Em9→A13)',
     style: 'funk-stab',
     bars: [
-      { symbol: 'Em7', notes: [55, 59, 62, 67] },
-      { symbol: 'Em7', notes: [55, 59, 62, 67] },
-      { symbol: 'A7', notes: [57, 61, 64, 67] },
-      { symbol: 'A7', notes: [57, 61, 64, 67] },
-    ],
-  },
-  {
-    id: 'rock-em-c-g-d',
-    label: 'J-ROCK (Em→C→G→D)',
-    style: 'power',
-    bars: [
-      { symbol: 'Em', notes: [52, 59, 64] },
-      { symbol: 'C', notes: [60, 67, 72] },
-      { symbol: 'G', notes: [55, 62, 67] },
-      { symbol: 'D', notes: [57, 62, 69] },
-    ],
-  },
-  {
-    id: 'pop-c-g-am-f',
-    label: '王道POP (C→G→Am→F)',
-    style: 'strum',
-    bars: [
-      { symbol: 'C', notes: [55, 60, 64, 67] },
-      { symbol: 'G', notes: [55, 59, 62, 67] },
-      { symbol: 'Am', notes: [57, 60, 64, 69] },
-      { symbol: 'F', notes: [57, 60, 65, 69] },
-    ],
-  },
-  {
-    id: 'citypop-am',
-    label: 'シティポップ (Am7→Dm7→G7→Cmaj7)',
-    style: 'pad',
-    bars: [
-      { symbol: 'Am7', notes: [57, 60, 64, 67] },
-      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
-      { symbol: 'G7', notes: [55, 59, 62, 65] },
-      { symbol: 'Cmaj7', notes: [60, 64, 67, 71] },
-    ],
-  },
-  {
-    id: 'blues-e7',
-    label: 'ブルース (E7→A7→E7→B7)',
-    style: 'strum',
-    bars: [
-      { symbol: 'E7', notes: [56, 59, 62, 64] },
-      { symbol: 'A7', notes: [57, 61, 64, 67] },
-      { symbol: 'E7', notes: [56, 59, 62, 64] },
-      { symbol: 'B7', notes: [59, 63, 66, 69] },
-    ],
-  },
-  {
-    id: 'dorian-dm7-g7',
-    label: 'ドリアン (Dm7→G7)',
-    style: 'funk-stab',
-    bars: [
-      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
-      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
-      { symbol: 'G7', notes: [55, 59, 62, 65] },
-      { symbol: 'G7', notes: [55, 59, 62, 65] },
+      { symbol: 'Em9', notes: [55, 59, 62, 66] },
+      { symbol: 'Em9', notes: [55, 59, 62, 66] },
+      { symbol: 'A13', notes: [55, 61, 64, 66] },
+      { symbol: 'A13', notes: [55, 61, 64, 66] },
     ],
   },
 ];
 
 const GROOVE_OPTIONS: { id: DrumGroove; label: string }[] = [
-  { id: 'funk', label: 'ファンク' },
+  { id: 'neoclassical', label: 'ネオクラ' },
+  { id: 'citypop', label: 'シティポップ' },
+  { id: 'jpop', label: 'J-POP' },
   { id: 'slap', label: 'スラップ' },
-  { id: 'rock8', label: '8ビート' },
+  { id: 'funk', label: 'ファンク' },
   { id: 'disco', label: '4つ打ち' },
-  { id: 'shuffle', label: 'シャッフル' },
-  { id: 'metronome', label: 'クリック' },
+  { id: 'rock8', label: '8ビート' },
 ];
 
 type JamToneStyle = 'finger' | 'slap' | 'pop' | 'pick';
@@ -229,10 +230,10 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
   onStringVibrate,
   onComplete,
 }) => {
-  const [scaleId, setScaleId] = useState<string>('e-minor-penta');
-  const [jamBackingId, setJamBackingId] = useState<string>('funk-em-a7');
-  const [groove, setGroove] = useState<DrumGroove>('funk');
-  const [bpm, setBpm] = useState<number>(96);
+  const [scaleId, setScaleId] = useState<string>('d-harmonic-minor');
+  const [jamBackingId, setJamBackingId] = useState<string>('neoclassical-dm');
+  const [groove, setGroove] = useState<DrumGroove>('neoclassical');
+  const [bpm, setBpm] = useState<number>(112);
   const [toneStyle, setToneStyle] = useState<JamToneStyle>('finger');
   const [show3DScale, setShow3DScale] = useState<boolean>(true);
 
@@ -339,20 +340,20 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
       setCurrentBarIdx(Math.floor(beatFloor / 4) % 4);
       setJamBeatsCount(beatFloor);
 
-      const lookaheadEighth = Math.floor((totalBeats + 0.25 / secPerBeat) * 2);
-      for (let e = lastScheduledEighthRef.current + 1; e <= lookaheadEighth; e++) {
-        if (e < 0) continue;
-        const when = startAudioTimeRef.current(e, secPerBeat);
+      const lookaheadStep = Math.floor((totalBeats + 0.25 / secPerBeat) * 4);
+      for (let s = lastScheduledEighthRef.current + 1; s <= lookaheadStep; s++) {
+        if (s < 0) continue;
+        const when = startTimeRef.current + (s / 4) * secPerBeat;
         if (when >= ctx.currentTime - 0.04) {
-          scheduleDrumEighthStep(groove, e, when, 0.85);
+          scheduleDrumSixteenthStep(groove, s, when, 0.85);
 
-          // ギターバッキングコード進行を同期再生
+          // ギター＆キーボード・コード進行を同期再生
           if (activeBacking.bars.length > 0) {
-            const barIdx = Math.floor(e / 8) % activeBacking.bars.length;
-            const stepInBar = e % 8;
+            const barIdx = Math.floor(s / 16) % activeBacking.bars.length;
+            const stepInBar = s % 16;
             const chord = activeBacking.bars[barIdx];
             if (activeBacking.style === 'funk-stab') {
-              if (stepInBar === 1 || stepInBar === 4 || stepInBar === 7) {
+              if (stepInBar === 2 || stepInBar === 8 || stepInBar === 14) {
                 playBackingChord(chord.notes, {
                   when,
                   durationSec: 0.22,
@@ -360,8 +361,35 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
                   style: 'funk-stab',
                 });
               }
+            } else if (activeBacking.style === 'rhodes') {
+              if (stepInBar === 0 || stepInBar === 10) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: stepInBar === 0 ? secPerBeat * 2.2 : secPerBeat * 1.4,
+                  volume: 0.15,
+                  style: 'rhodes',
+                });
+              }
+            } else if (activeBacking.style === 'harpsichord') {
+              if (stepInBar === 0 || stepInBar === 8) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: secPerBeat * 1.85,
+                  volume: 0.14,
+                  style: 'harpsichord',
+                });
+              }
+            } else if (activeBacking.style === 'synth-brass') {
+              if (stepInBar === 0 || stepInBar === 10) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: stepInBar === 0 ? secPerBeat * 1.9 : secPerBeat * 1.3,
+                  volume: 0.13,
+                  style: 'synth-brass',
+                });
+              }
             } else if (activeBacking.style === 'power') {
-              if (stepInBar === 0 || stepInBar === 4) {
+              if (stepInBar === 0 || stepInBar === 8) {
                 playBackingChord(chord.notes, {
                   when,
                   durationSec: secPerBeat * 1.85,
@@ -379,7 +407,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
                 });
               }
             } else {
-              if (stepInBar === 0 || stepInBar === 4) {
+              if (stepInBar === 0 || stepInBar === 8) {
                 playBackingChord(chord.notes, {
                   when,
                   durationSec: secPerBeat * 1.85,
@@ -390,14 +418,10 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
             }
           }
         }
-        lastScheduledEighthRef.current = e;
+        lastScheduledEighthRef.current = s;
       }
 
       rafRef.current = requestAnimationFrame(tick);
-    };
-
-    const startAudioTimeRef = {
-      current: (e: number, spb: number) => startTimeRef.current + (e / 2) * spb,
     };
 
     rafRef.current = requestAnimationFrame(tick);

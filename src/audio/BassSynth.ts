@@ -1,6 +1,6 @@
 import type { BassStringNumber, NoteTechnique } from '../types/bass';
 import { stringFretToFrequency } from '../utils/music';
-import { getAudioContext } from './AudioManager';
+import { getAudioContext, getMasterInput } from './AudioManager';
 
 export interface BassPlayOptions {
   durationSec?: number;
@@ -34,7 +34,7 @@ export function playBassNote(
   const drive = options.drive ?? 0.15;
 
   const masterGain = ctx.createGain();
-  masterGain.connect(ctx.destination);
+  masterGain.connect(getMasterInput());
 
   if (technique === 'mute' || technique === 'ghost') {
     // ミュート／ゴーストノート：短くパーカッシブな「ツッ」「ドゥッ」という音

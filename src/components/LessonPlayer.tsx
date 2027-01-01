@@ -41,7 +41,7 @@ import { BASS_STRINGS, FINGER_META, matchesTargetBassNote } from '../utils/music
 import { ensureAudioReady, getAudioContext } from '../audio/AudioManager';
 import { playBassNote, playSuccessChime } from '../audio/BassSynth';
 import { playBackingChord, playLeadGuitarNote } from '../audio/BandSynth';
-import { playClick, scheduleDrumEighthStep } from '../audio/DrumSynth';
+import { playClick, scheduleDrumSixteenthStep } from '../audio/DrumSynth';
 import { sharedPitchDetector } from '../audio/PitchDetector';
 import {
   BASS_PART_HOTSPOTS,
@@ -478,28 +478,28 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
       const lookaheadBeats = 0.28 / secPerBeat;
 
-      // 1) カウントイン＆ドラムビートの先読みスケジューリング
-      const startEighth = Math.floor((beat - 0.1) * 2);
-      const endEighth = Math.floor((beat + lookaheadBeats) * 2);
+      // 1) カウントイン＆16ビート・スタジオドラムの先読みスケジューリング
+      const startStep = Math.floor((beat - 0.1) * 4);
+      const endStep = Math.floor((beat + lookaheadBeats) * 4);
 
-      for (let e = startEighth; e <= endEighth; e++) {
-        if (scheduledDrumsRef.current.has(e)) continue;
-        const stepBeat = e / 2;
+      for (let s = startStep; s <= endStep; s++) {
+        if (scheduledDrumsRef.current.has(s)) continue;
+        const stepBeat = s / 4;
         if (stepBeat < -4 || stepBeat >= lesson.totalBeats) continue;
 
         const when = startAudioTimeRef.current + (stepBeat + 4) * secPerBeat;
         if (when < ctx.currentTime - 0.05) {
-          scheduledDrumsRef.current.add(e);
+          scheduledDrumsRef.current.add(s);
           continue;
         }
 
-        scheduledDrumsRef.current.add(e);
+        scheduledDrumsRef.current.add(s);
         if (stepBeat < 0) {
-          if (e % 2 === 0) {
+          if (s % 4 === 0) {
             playClick(when, stepBeat === -4, 0.26);
           }
         } else if (drumsEnabled) {
-          scheduleDrumEighthStep(lesson.groove, e, when, 0.85);
+          scheduleDrumSixteenthStep(lesson.groove, s, when, 0.85);
         }
       }
 
@@ -1238,6 +1238,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
               mode={scoreViewMode}
               notes={lesson.notes}
               chords={lesson.chords}
+              preferFlats={lesson.preferFlats}
               currentBeat={currentBeat}
               totalBeats={lesson.totalBeats}
               isPlaying={isPlaying}

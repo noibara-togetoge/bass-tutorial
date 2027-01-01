@@ -14,6 +14,7 @@ interface SheetMusicViewerProps {
   mode: Exclude<ScoreViewMode, 'highway'>;
   notes: NoteEvent[];
   chords?: ChordEvent[];
+  preferFlats?: boolean;
   currentBeat: number;
   totalBeats: number;
   isPlaying: boolean;
@@ -117,6 +118,7 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
   mode,
   notes,
   chords = [],
+  preferFlats = false,
   currentBeat,
   totalBeats,
   isPlaying,
@@ -300,7 +302,14 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                       : `${upcomingNote.fret}F`}
               </span>
               <span className="font-mono text-cyan-300">
-                ({midiToBassStaffPosition(stringFretToMidi(upcomingNote.string, upcomingNote.fret)).displayName})
+                (
+                {
+                  midiToBassStaffPosition(
+                    stringFretToMidi(upcomingNote.string, upcomingNote.fret),
+                    preferFlats
+                  ).displayName
+                }
+                )
               </span>
             </div>
           )}
@@ -693,7 +702,10 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                     group.reduce(
                       (acc, nt) =>
                         acc +
-                        midiToBassStaffPosition(stringFretToMidi(nt.string, nt.fret)).diatonicStep,
+                        midiToBassStaffPosition(
+                          stringFretToMidi(nt.string, nt.fret),
+                          preferFlats
+                        ).diatonicStep,
                       0
                     ) / group.length;
                   const stemUp = avgStep < 4;
@@ -701,16 +713,20 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                     ? Math.min(
                         ...group.map((nt) =>
                           stepToStaffY(
-                            midiToBassStaffPosition(stringFretToMidi(nt.string, nt.fret))
-                              .diatonicStep
+                            midiToBassStaffPosition(
+                              stringFretToMidi(nt.string, nt.fret),
+                              preferFlats
+                            ).diatonicStep
                           )
                         )
                       ) - 24
                     : Math.max(
                         ...group.map((nt) =>
                           stepToStaffY(
-                            midiToBassStaffPosition(stringFretToMidi(nt.string, nt.fret))
-                              .diatonicStep
+                            midiToBassStaffPosition(
+                              stringFretToMidi(nt.string, nt.fret),
+                              preferFlats
+                            ).diatonicStep
                           )
                         )
                       ) + 24;
@@ -723,7 +739,8 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                           {group.map((nt) => {
                             const nx = beatToX(nt.beat);
                             const pos = midiToBassStaffPosition(
-                              stringFretToMidi(nt.string, nt.fret)
+                              stringFretToMidi(nt.string, nt.fret),
+                              preferFlats
                             );
                             const ny = stepToStaffY(pos.diatonicStep);
                             const sx = stemUp ? nx + 5 : nx - 5;
@@ -785,7 +802,7 @@ export const SheetMusicViewer: React.FC<SheetMusicViewerProps> = ({
                 {bar.barNotes.map((note, nIdx) => {
                   const nx = beatToX(note.beat);
                   const midi = stringFretToMidi(note.string, note.fret);
-                  const staffPos = midiToBassStaffPosition(midi);
+                  const staffPos = midiToBassStaffPosition(midi, preferFlats);
                   const staffY = stepToStaffY(staffPos.diatonicStep);
                   const tabY = stringToTabY(note.string);
                   const strMeta = BASS_STRINGS[note.string];

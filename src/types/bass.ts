@@ -48,12 +48,24 @@ export interface NoteEvent {
 
 export type GuitarTone =
   | 'rock-lead'
+  | 'neoclassical-shred'
+  | 'citypop-strat'
+  | 'jrock-lead'
   | 'clean-pop'
   | 'funk-clean'
   | 'blues-overdrive'
   | 'slap-funk';
 
-export type ChordBackingStyle = 'power' | 'strum' | 'funk-stab' | 'arpeggio' | 'pad';
+export type ChordBackingStyle =
+  | 'power'
+  | 'metal-chug'
+  | 'harpsichord'
+  | 'rhodes'
+  | 'synth-brass'
+  | 'strum'
+  | 'funk-stab'
+  | 'arpeggio'
+  | 'pad';
 
 export interface GuitarNoteEvent {
   id: string;
@@ -77,7 +89,17 @@ export interface ChordEvent {
 
 export type ScoreViewMode = 'highway' | 'tab' | 'staff-tab' | 'staff';
 
-export type DrumGroove = 'metronome' | 'steady4' | 'rock8' | 'funk' | 'disco' | 'slap' | 'shuffle';
+export type DrumGroove =
+  | 'metronome'
+  | 'steady4'
+  | 'rock8'
+  | 'neoclassical'
+  | 'citypop'
+  | 'jpop'
+  | 'funk'
+  | 'disco'
+  | 'slap'
+  | 'shuffle';
 
 export type LessonKind =
   | 'explore-parts'
@@ -106,6 +128,8 @@ export interface Lesson {
   groove: DrumGroove;
   genre?: string;
   keyLabel?: string;
+  /** フラット系のキー（Cm, Dm, Fm, Gm, Bb, Eb, Ab 等）では五線譜に ♭ 表記を優先する */
+  preferFlats?: boolean;
   /** 曲の音楽的意図・バンドアンサンブルにおけるベースの役割 */
   songConcept?: string;
   /** このレッスンで推奨される初期譜面モード */
