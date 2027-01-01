@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   Drum,
+  Guitar,
   Mic,
   MicOff,
   Music,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   BassStringNumber,
+  ChordBackingStyle,
   DrumGroove,
   NoteTechnique,
   PitchReading,
@@ -25,6 +27,7 @@ import {
 } from '../utils/music';
 import { ensureAudioReady, getAudioContext } from '../audio/AudioManager';
 import { playBassNote, playSuccessChime } from '../audio/BassSynth';
+import { playBackingChord } from '../audio/BandSynth';
 import { scheduleDrumEighthStep } from '../audio/DrumSynth';
 import { sharedPitchDetector } from '../audio/PitchDetector';
 import type { ActiveFretHighlight } from './Bass3D';
@@ -33,59 +36,63 @@ interface ScalePreset {
   id: string;
   name: string;
   subtitle: string;
-  /** ルート音のピッチクラス (0=C, 2=D, 4=E, 7=G, 9=A) */
   rootPc: number;
-  /** ルートからの半音インターバル配列 */
   intervals: number[];
   recommendedGroove: DrumGroove;
   recommendedBpm: number;
+  recommendedJamId: string;
 }
 
 const SCALE_PRESETS: ScalePreset[] = [
   {
     id: 'e-minor-penta',
     name: 'E マイナー・ペンタトニック',
-    subtitle: 'ロック・ファンク・スラップ最強の5音階（開放弦もフル活用！）',
+    subtitle: 'ロック・ファンク・スラップ最強の5音階（開放弦フル活用）',
     rootPc: 4,
     intervals: [0, 3, 5, 7, 10],
     recommendedGroove: 'funk',
     recommendedBpm: 96,
+    recommendedJamId: 'funk-em-a7',
   },
   {
     id: 'e-blues',
     name: 'E ブルース・スケール',
-    subtitle: 'ペンタに「ブルーノート(B♭)」を足した渋いグルーヴ',
+    subtitle: 'ブルーノート(B♭)を足した渋いグルーヴ',
     rootPc: 4,
     intervals: [0, 3, 5, 6, 7, 10],
     recommendedGroove: 'shuffle',
     recommendedBpm: 92,
+    recommendedJamId: 'blues-e7',
   },
   {
     id: 'a-minor-penta',
     name: 'A マイナー・ペンタトニック',
-    subtitle: 'J-POPやロックのソロ・リフで超定番',
+    subtitle: 'J-ROCK・ポップスで超定番',
     rootPc: 9,
     intervals: [0, 3, 5, 7, 10],
     recommendedGroove: 'rock8',
     recommendedBpm: 100,
+    recommendedJamId: 'citypop-am',
   },
   {
     id: 'c-major',
     name: 'C メジャー・スケール',
-    subtitle: '明るく爽やかなポップス＆歌モノ進行にぴったり',
+    subtitle: '明るく爽やかな王道ポップス進行にぴったり',
     rootPc: 0,
     intervals: [0, 2, 4, 5, 7, 9, 11],
     recommendedGroove: 'disco',
-    recommendedBpm: 108,
+    recommendedBpm: 104,
+    recommendedJamId: 'pop-c-g-am-f',
   },
   {
     id: 'g-major-penta',
     name: 'G メジャー・ペンタトニック',
-    subtitle: 'カントリー・明るいロック・軽快な8ビートに',
+    subtitle: '明るいロック・軽快な8ビートに',
     rootPc: 7,
     intervals: [0, 2, 4, 7, 9],
     recommendedGroove: 'rock8',
-    recommendedBpm: 104,
+    recommendedBpm: 100,
+    recommendedJamId: 'rock-em-c-g-d',
   },
   {
     id: 'd-dorian',
@@ -95,6 +102,89 @@ const SCALE_PRESETS: ScalePreset[] = [
     intervals: [0, 2, 3, 5, 7, 9, 10],
     recommendedGroove: 'slap',
     recommendedBpm: 98,
+    recommendedJamId: 'dorian-dm7-g7',
+  },
+];
+
+interface JamBackingPreset {
+  id: string;
+  label: string;
+  style: ChordBackingStyle;
+  bars: { symbol: string; notes: number[] }[];
+}
+
+const JAM_BACKING_PRESETS: JamBackingPreset[] = [
+  {
+    id: 'off',
+    label: 'ギターOFF',
+    style: 'pad',
+    bars: [],
+  },
+  {
+    id: 'funk-em-a7',
+    label: 'ファンク (Em7→A7)',
+    style: 'funk-stab',
+    bars: [
+      { symbol: 'Em7', notes: [55, 59, 62, 67] },
+      { symbol: 'Em7', notes: [55, 59, 62, 67] },
+      { symbol: 'A7', notes: [57, 61, 64, 67] },
+      { symbol: 'A7', notes: [57, 61, 64, 67] },
+    ],
+  },
+  {
+    id: 'rock-em-c-g-d',
+    label: 'J-ROCK (Em→C→G→D)',
+    style: 'power',
+    bars: [
+      { symbol: 'Em', notes: [52, 59, 64] },
+      { symbol: 'C', notes: [60, 67, 72] },
+      { symbol: 'G', notes: [55, 62, 67] },
+      { symbol: 'D', notes: [57, 62, 69] },
+    ],
+  },
+  {
+    id: 'pop-c-g-am-f',
+    label: '王道POP (C→G→Am→F)',
+    style: 'strum',
+    bars: [
+      { symbol: 'C', notes: [55, 60, 64, 67] },
+      { symbol: 'G', notes: [55, 59, 62, 67] },
+      { symbol: 'Am', notes: [57, 60, 64, 69] },
+      { symbol: 'F', notes: [57, 60, 65, 69] },
+    ],
+  },
+  {
+    id: 'citypop-am',
+    label: 'シティポップ (Am7→Dm7→G7→Cmaj7)',
+    style: 'pad',
+    bars: [
+      { symbol: 'Am7', notes: [57, 60, 64, 67] },
+      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
+      { symbol: 'G7', notes: [55, 59, 62, 65] },
+      { symbol: 'Cmaj7', notes: [60, 64, 67, 71] },
+    ],
+  },
+  {
+    id: 'blues-e7',
+    label: 'ブルース (E7→A7→E7→B7)',
+    style: 'strum',
+    bars: [
+      { symbol: 'E7', notes: [56, 59, 62, 64] },
+      { symbol: 'A7', notes: [57, 61, 64, 67] },
+      { symbol: 'E7', notes: [56, 59, 62, 64] },
+      { symbol: 'B7', notes: [59, 63, 66, 69] },
+    ],
+  },
+  {
+    id: 'dorian-dm7-g7',
+    label: 'ドリアン (Dm7→G7)',
+    style: 'funk-stab',
+    bars: [
+      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
+      { symbol: 'Dm7', notes: [57, 60, 62, 65] },
+      { symbol: 'G7', notes: [55, 59, 62, 65] },
+      { symbol: 'G7', notes: [55, 59, 62, 65] },
+    ],
   },
 ];
 
@@ -109,7 +199,13 @@ const GROOVE_OPTIONS: { id: DrumGroove; label: string }[] = [
 
 type JamToneStyle = 'finger' | 'slap' | 'pop' | 'pick';
 
-const TONE_OPTIONS: { id: JamToneStyle; label: string; tech: NoteTechnique; brightness: number; drive: number }[] = [
+const TONE_OPTIONS: {
+  id: JamToneStyle;
+  label: string;
+  tech: NoteTechnique;
+  brightness: number;
+  drive: number;
+}[] = [
   { id: 'finger', label: '指弾き', tech: 'normal', brightness: 0.55, drive: 0.15 },
   { id: 'slap', label: 'スラップ', tech: 'slap', brightness: 0.85, drive: 0.35 },
   { id: 'pop', label: 'プル', tech: 'pop', brightness: 0.95, drive: 0.32 },
@@ -134,6 +230,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
   onComplete,
 }) => {
   const [scaleId, setScaleId] = useState<string>('e-minor-penta');
+  const [jamBackingId, setJamBackingId] = useState<string>('funk-em-a7');
   const [groove, setGroove] = useState<DrumGroove>('funk');
   const [bpm, setBpm] = useState<number>(96);
   const [toneStyle, setToneStyle] = useState<JamToneStyle>('finger');
@@ -141,12 +238,12 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentBeatInBar, setCurrentBeatInBar] = useState<number>(0);
+  const [currentBarIdx, setCurrentBarIdx] = useState<number>(0);
   const [jamBeatsCount, setJamBeatsCount] = useState<number>(0);
   const [notesPlayedCount, setNotesPlayedCount] = useState<number>(0);
   const [micNotesCount, setMicNotesCount] = useState<number>(0);
   const [lastPlayedNote, setLastPlayedNote] = useState<string | null>(null);
 
-  // マイク判定
   const [micActive, setMicActive] = useState<boolean>(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [pitchReading, setPitchReading] = useState<PitchReading>({
@@ -171,6 +268,11 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     [scaleId]
   );
 
+  const activeBacking = useMemo(
+    () => JAM_BACKING_PRESETS.find((b) => b.id === jamBackingId) ?? JAM_BACKING_PRESETS[0],
+    [jamBackingId]
+  );
+
   const activeTone = useMemo(
     () => TONE_OPTIONS.find((t) => t.id === toneStyle) ?? TONE_OPTIONS[0],
     [toneStyle]
@@ -188,7 +290,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     [activeScale]
   );
 
-  // 3D指板へスケールガイドを同期（見やすさ重視で0〜12フレット）
+  // 3D指板へスケールガイドを同期
   useEffect(() => {
     if (!show3DScale) {
       onHighlightChange([]);
@@ -216,7 +318,6 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     return () => onHighlightChange([]);
   }, [show3DScale, isInScale, onHighlightChange]);
 
-  // アンマウント時に停止
   useEffect(() => {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -224,7 +325,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     };
   }, []);
 
-  // ドラムバッキングループ
+  // ドラム＆ギターコード進行の同期ループ
   useEffect(() => {
     if (!isPlaying) return;
     const ctx = getAudioContext();
@@ -233,15 +334,61 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     const tick = () => {
       const elapsed = ctx.currentTime - startTimeRef.current;
       const totalBeats = elapsed / secPerBeat;
-      setCurrentBeatInBar(Math.floor(totalBeats) % 4);
-      setJamBeatsCount(Math.floor(totalBeats));
+      const beatFloor = Math.max(0, Math.floor(totalBeats));
+      setCurrentBeatInBar(beatFloor % 4);
+      setCurrentBarIdx(Math.floor(beatFloor / 4) % 4);
+      setJamBeatsCount(beatFloor);
 
       const lookaheadEighth = Math.floor((totalBeats + 0.25 / secPerBeat) * 2);
       for (let e = lastScheduledEighthRef.current + 1; e <= lookaheadEighth; e++) {
         if (e < 0) continue;
-        const when = startTimeRef.current + (e / 2) * secPerBeat;
+        const when = startAudioTimeRef.current(e, secPerBeat);
         if (when >= ctx.currentTime - 0.04) {
-          scheduleDrumEighthStep(groove, e, when, 0.88);
+          scheduleDrumEighthStep(groove, e, when, 0.85);
+
+          // ギターバッキングコード進行を同期再生
+          if (activeBacking.bars.length > 0) {
+            const barIdx = Math.floor(e / 8) % activeBacking.bars.length;
+            const stepInBar = e % 8;
+            const chord = activeBacking.bars[barIdx];
+            if (activeBacking.style === 'funk-stab') {
+              if (stepInBar === 1 || stepInBar === 4 || stepInBar === 7) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: 0.22,
+                  volume: 0.14,
+                  style: 'funk-stab',
+                });
+              }
+            } else if (activeBacking.style === 'power') {
+              if (stepInBar === 0 || stepInBar === 4) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: secPerBeat * 1.85,
+                  volume: 0.13,
+                  style: 'power',
+                });
+              }
+            } else if (activeBacking.style === 'pad') {
+              if (stepInBar === 0) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: secPerBeat * 3.8,
+                  volume: 0.14,
+                  style: 'pad',
+                });
+              }
+            } else {
+              if (stepInBar === 0 || stepInBar === 4) {
+                playBackingChord(chord.notes, {
+                  when,
+                  durationSec: secPerBeat * 1.85,
+                  volume: 0.14,
+                  style: 'strum',
+                });
+              }
+            }
+          }
         }
         lastScheduledEighthRef.current = e;
       }
@@ -249,13 +396,17 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
       rafRef.current = requestAnimationFrame(tick);
     };
 
+    const startAudioTimeRef = {
+      current: (e: number, spb: number) => startTimeRef.current + (e / 2) * spb,
+    };
+
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, bpm, groove]);
+  }, [isPlaying, bpm, groove, activeBacking]);
 
-  // マイク監視ループ（実機演奏の検出音数をカウント）
+  // マイク監視ループ
   useEffect(() => {
     if (!micActive) return;
     let id: number;
@@ -308,7 +459,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     } catch {
       setMicActive(false);
       setMicError(
-        'マイク許可が得られませんでした。セッションのクリアには実機マイク判定が必要です（タッチ指板パッドでの試奏はそのまま楽しめます）。'
+        'マイク許可が得られませんでした。セッションのクリアには実機マイク判定が必要です。'
       );
     }
   };
@@ -317,6 +468,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     setScaleId(preset.id);
     setGroove(preset.recommendedGroove);
     setBpm(preset.recommendedBpm);
+    setJamBackingId(preset.recommendedJamId);
   };
 
   const handlePluckPad = useCallback(
@@ -337,7 +489,6 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
     [toneStyle, activeTone, onStringVibrate]
   );
 
-  // マイク検出音がスケール内か判定
   const micScaleBadge = useMemo(() => {
     if (!micActive || pitchReading.midi === null) return null;
     const { inScale, isRoot } = isInScale(pitchReading.midi);
@@ -350,10 +501,9 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 1. バッキング＆スケール・コントロールパネル */}
+      {/* 1. バンドセッション・コントロールパネル */}
       <div className="rounded-2xl bg-[#101521] border border-white/10 p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* ドラム再生＆ビートLED */}
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -361,7 +511,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-sm shadow-lg shadow-rose-500/25 transition-all cursor-pointer"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              {isPlaying ? 'ドラム停止' : 'ジャム開始！'}
+              {isPlaying ? 'セッション停止' : 'バンド開始！'}
             </button>
 
             <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/10">
@@ -380,7 +530,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
             </div>
           </div>
 
-          {/* グルーヴ選択 */}
+          {/* ドラムビート選択 */}
           <div className="flex flex-wrap items-center gap-1 bg-[#080B12] p-1 rounded-xl border border-white/10">
             <Drum className="w-3.5 h-3.5 text-slate-400 mx-1.5" />
             {GROOVE_OPTIONS.map((g) => (
@@ -417,12 +567,54 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
           </div>
         </div>
 
+        {/* ギターバッキング・コード進行バー */}
+        <div className="pt-3 border-t border-white/10 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-mono font-bold text-amber-300 flex items-center gap-1.5">
+              <Guitar className="w-3.5 h-3.5" />
+              ギター伴奏コード進行
+            </span>
+            {activeBacking.bars.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                {activeBacking.bars.map((bar, idx) => (
+                  <span
+                    key={`${bar.symbol}-${idx}`}
+                    className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-black border transition-all ${
+                      isPlaying && currentBarIdx === idx
+                        ? 'bg-amber-400 text-slate-950 border-amber-300 scale-105 shadow'
+                        : 'bg-slate-900 text-slate-400 border-white/10'
+                    }`}
+                  >
+                    {bar.symbol}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {JAM_BACKING_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setJamBackingId(preset.id)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  jamBackingId === preset.id
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-slate-900/60 border-white/10 text-slate-400 hover:text-white'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* スケール選択＆サウンド切替 */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-3 border-t border-white/10">
           <div className="lg:col-span-8 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-bold text-slate-400 flex items-center gap-1.5">
-                <Music className="w-3.5 h-3.5 text-amber-400" />
+                <Music className="w-3.5 h-3.5 text-cyan-400" />
                 スケール・ガイド選択（3Dベースに連動！）
               </span>
               <button
@@ -445,7 +637,7 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
                   onClick={() => handleSelectScale(preset)}
                   className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
                     scaleId === preset.id
-                      ? 'bg-amber-500/15 border-amber-400/60 text-white'
+                      ? 'bg-cyan-500/15 border-cyan-400/60 text-white'
                       : 'bg-slate-900/60 border-white/10 text-slate-300 hover:border-white/25'
                   }`}
                 >
@@ -458,7 +650,6 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
             </div>
           </div>
 
-          {/* 音色＆マイクモニター切替 */}
           <div className="lg:col-span-4 flex flex-col justify-between gap-2.5 bg-slate-900/60 rounded-xl p-3 border border-white/10">
             <div>
               <div className="text-[11px] font-mono text-slate-400 mb-1.5 flex items-center gap-1">
@@ -492,13 +683,16 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
                   : 'bg-white/5 hover:bg-white/10 border-white/15 text-slate-200'
               }`}
             >
-              {micActive ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+              {micActive ? (
+                <Mic className="w-3.5 h-3.5 animate-pulse" />
+              ) : (
+                <MicOff className="w-3.5 h-3.5" />
+              )}
               {micActive ? '実機マイク判定 ON' : '実機マイクでセッションする'}
             </button>
           </div>
         </div>
 
-        {/* マイクライブモニター */}
         {micActive && (
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -509,7 +703,9 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
                 </strong>
               </span>
               {micScaleBadge && (
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${micScaleBadge.cls}`}>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${micScaleBadge.cls}`}
+                >
                   {micScaleBadge.text}
                 </span>
               )}
@@ -535,19 +731,16 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
         )}
       </div>
 
-      {/* 2. タッチ＆クリック演奏用インタラクティブ指板（0〜12フレット） */}
+      {/* 2. タッチ＆クリック演奏用インタラクティブ指板 */}
       <div className="rounded-2xl bg-[#0D111A] border border-white/10 p-3 sm:p-4 space-y-2.5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
             <span className="font-bold text-white">タッチ指板パッド（0〜12F）</span>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              光っているフレットをタップして自由にフレーズを弾こう！
-            </span>
           </div>
           <div className="flex items-center gap-2 text-[11px]">
             <span className="flex items-center gap-1 text-amber-300 font-bold">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> ルート音(R)
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> ルート(R)
             </span>
             <span className="flex items-center gap-1 text-cyan-300 font-bold">
               <span className="w-2.5 h-2.5 rounded-full bg-cyan-400" /> スケール音
@@ -562,7 +755,6 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
 
         <div className="overflow-x-auto pb-1">
           <div className="min-w-[640px] space-y-1.5">
-            {/* フレット番号ヘッダー */}
             <div
               className="grid gap-1 text-[10px] font-mono text-slate-500 text-center"
               style={{ gridTemplateColumns: '48px repeat(13, minmax(0, 1fr))' }}
@@ -571,16 +763,13 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
               {Array.from({ length: 13 }, (_, f) => (
                 <div
                   key={f}
-                  className={
-                    [3, 5, 7, 9, 12].includes(f) ? 'text-amber-400/90 font-bold' : ''
-                  }
+                  className={[3, 5, 7, 9, 12].includes(f) ? 'text-amber-400/90 font-bold' : ''}
                 >
                   {f === 0 ? 'OPEN' : `${f}F`}
                 </div>
               ))}
             </div>
 
-            {/* 4弦分のタッチボタン */}
             {TAB_STRING_ORDER.map((strNum) => {
               const meta = BASS_STRINGS[strNum];
               return (
@@ -635,10 +824,10 @@ export const FreeJamStudio: React.FC<FreeJamStudioProps> = ({
             <div className="text-slate-400 mt-0.5">
               マイク検出音数:{' '}
               <strong className="text-emerald-300 font-mono">{micNotesCount} / 4</strong>
-              {' / '}試奏タップ: <strong className="text-cyan-300 font-mono">{notesPlayedCount}</strong>
-              {' / '}ドラム拍数: <strong className="text-rose-300 font-mono">{jamBeatsCount}</strong>
-              {!canCompleteSession &&
-                '（クリアには「実機マイクでセッションする」をONにして4音以上演奏する必要があります）'}
+              {' / '}試奏タップ:{' '}
+              <strong className="text-cyan-300 font-mono">{notesPlayedCount}</strong>
+              {' / '}演奏拍数:{' '}
+              <strong className="text-rose-300 font-mono">{jamBeatsCount}</strong>
             </div>
           </div>
           <button

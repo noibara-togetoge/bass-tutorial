@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   ChevronRight,
   Crown,
   Flame,
-  Lock,
+  Guitar,
   Palette,
   Play,
   Radio,
@@ -34,9 +35,9 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   onOpenTuner,
   onOpenCustomizer,
 }) => {
+  const [selectedWorldFilter, setSelectedWorldFilter] = useState<number | 'all'>('all');
   const levelInfo = getLevelInfo(progress.xp);
 
-  // 次にプレイすべきおすすめレッスン（最初の未クリアレッスン）
   const nextRecommended =
     LESSONS.find((l) => !progress.lessons[l.id]?.completed) ?? LESSONS[LESSONS.length - 1];
 
@@ -47,8 +48,13 @@ export const WorldMap: React.FC<WorldMapProps> = ({
   );
   const maxStars = LESSONS.length * 3;
 
+  const visibleWorlds =
+    selectedWorldFilter === 'all'
+      ? WORLDS
+      : WORLDS.filter((w) => w.id === selectedWorldFilter);
+
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-6 sm:space-y-7">
+    <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-5 sm:space-y-6">
       {/* モバイル用レベル＆XPバー */}
       <div className="md:hidden rounded-2xl bg-[#0F1420] border border-white/10 px-3.5 py-2.5 flex items-center gap-3">
         <span className="px-2 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-400/30 font-mono font-black text-xs text-cyan-300 shrink-0">
@@ -68,54 +74,60 @@ export const WorldMap: React.FC<WorldMapProps> = ({
         </div>
       </div>
 
-      {/* ======== ヒーローセクション：3Dベースプレビュー＆次のおすすめクエスト ======== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
-        {/* 左：おすすめクエスト＆ステータス */}
-        <div className="lg:col-span-6 rounded-3xl bg-gradient-to-br from-[#111827] via-[#0E1420] to-[#0B0F18] border border-white/10 p-5 sm:p-6 flex flex-col justify-between shadow-2xl">
+      {/* ======== ヒーローセクション：次のおすすめ＆3Dベース ======== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-6 rounded-3xl bg-gradient-to-br from-[#111827] via-[#0E1420] to-[#0B0F18] border border-white/10 p-5 flex flex-col justify-between shadow-2xl">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              ゼロから始める 3Dベース習得RPG
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[11px] font-bold">
+                <Sparkles className="w-3.5 h-3.5" />
+                3Dベース＆バンドセッション
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] font-bold">
+                <Guitar className="w-3 h-3" />
+                ギター伴奏＋五線譜・TAB対応
+              </span>
             </div>
+
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight leading-tight">
-              手元のベースで、今日から
+              バンドと一緒に、
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">
-                グルーヴ
+                本物のグルーヴ
               </span>
               を鳴らそう。
             </h1>
-            <p className="text-sm text-slate-400 mt-2.5 leading-relaxed">
-              Blackstarミニアンプの繋ぎ方・チューニングから、定番8ビート・オクターブ・ハンマリング・スラップ＆ソロ、さらに自由演奏できるフリージャムまで。3Dモデルを見ながら1日5分からゲーム感覚でステップアップできます。
+            <p className="text-xs sm:text-sm text-slate-400 mt-2 leading-relaxed">
+              リードギター＆ドラムと掛け合いながら、リズムレーンから実践的なTAB譜・五線譜（ヘ音記号）、スラップ＆ソロまで段階的にマスターできます。
             </p>
 
             {/* クイック統計 */}
-            <div className="grid grid-cols-3 gap-2.5 mt-5">
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <div className="grid grid-cols-3 gap-2 mt-4">
+              <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div className="flex items-center gap-1 text-[10px] text-slate-400">
                   <Trophy className="w-3.5 h-3.5 text-cyan-400" />
                   クリア数
                 </div>
-                <div className="text-lg font-mono font-black text-white mt-0.5">
+                <div className="text-base sm:text-lg font-mono font-black text-white mt-0.5">
                   {completedCount}
                   <span className="text-xs text-slate-500">/{LESSONS.length}</span>
                 </div>
               </div>
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div className="flex items-center gap-1 text-[10px] text-slate-400">
                   <Star className="w-3.5 h-3.5 text-amber-400" />
                   獲得スター
                 </div>
-                <div className="text-lg font-mono font-black text-amber-300 mt-0.5">
+                <div className="text-base sm:text-lg font-mono font-black text-amber-300 mt-0.5">
                   {totalStars}
                   <span className="text-xs text-slate-500">/{maxStars}</span>
                 </div>
               </div>
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div className="flex items-center gap-1 text-[10px] text-slate-400">
                   <Flame className="w-3.5 h-3.5 text-rose-400" />
                   継続日数
                 </div>
-                <div className="text-lg font-mono font-black text-rose-300 mt-0.5">
+                <div className="text-base sm:text-lg font-mono font-black text-rose-300 mt-0.5">
                   {progress.streakDays}
                   <span className="text-xs text-slate-500">日</span>
                 </div>
@@ -124,47 +136,54 @@ export const WorldMap: React.FC<WorldMapProps> = ({
           </div>
 
           {/* 次のおすすめレッスンCTA */}
-          <div className="mt-6 pt-5 border-t border-white/10">
-            <div className="text-[11px] font-mono font-bold text-cyan-400 uppercase tracking-wider mb-1.5">
-              NEXT RECOMMENDED QUEST
+          <div className="mt-5 pt-4 border-t border-white/10">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-wider">
+                NEXT QUEST
+              </span>
+              {nextRecommended.genre && (
+                <span className="text-[10px] font-mono text-slate-400">
+                  {nextRecommended.genre} • BPM {nextRecommended.bpm}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-base font-black text-white">
-                  WORLD {nextRecommended.worldId}-{nextRecommended.order}：{nextRecommended.title}
+              <div className="min-w-0">
+                <div className="text-sm sm:text-base font-black text-white truncate">
+                  W{nextRecommended.worldId}-{nextRecommended.order}：{nextRecommended.title}
                 </div>
-                <div className="text-xs text-slate-400">{nextRecommended.subtitle}</div>
+                <div className="text-xs text-slate-400 truncate">{nextRecommended.subtitle}</div>
               </div>
               <button
                 type="button"
                 onClick={() => onStartLesson(nextRecommended)}
-                className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-xl shadow-cyan-500/25 transition-all cursor-pointer shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
-                プレイする
+                プレイ
               </button>
             </div>
           </div>
         </div>
 
         {/* 右：インタラクティブ3D Fender Jazz Bass ショーケース */}
-        <div className="lg:col-span-6 relative rounded-3xl overflow-hidden border border-white/10 bg-[#090C14] min-h-[240px] sm:min-h-[300px] shadow-2xl">
+        <div className="lg:col-span-6 relative rounded-3xl overflow-hidden border border-white/10 bg-[#090C14] min-h-[235px] sm:min-h-[285px] shadow-2xl">
           <Bass3D
             finish={finish}
             pickguard={pickguard}
             cameraPreset="full"
-            className="h-full min-h-[240px] sm:min-h-[300px]"
+            className="h-full min-h-[235px] sm:min-h-[285px]"
           />
-          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex items-center gap-2 pointer-events-none">
-            <span className="px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] font-mono text-slate-200">
+          <div className="absolute top-3 left-3 pointer-events-none">
+            <span className="px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] font-mono text-slate-200">
               MY BASS • {finish.name}
             </span>
           </div>
-          <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 flex items-center justify-end sm:justify-between gap-2">
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-end sm:justify-between gap-2">
             <span className="hidden sm:inline text-[11px] text-slate-400 bg-slate-950/70 backdrop-blur px-2.5 py-1 rounded-lg border border-white/10">
-              ドラッグで回転・2本指/右ドラッグで移動できます
+              ドラッグで回転・ズーム可能
             </span>
-            <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -190,70 +209,81 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/15 text-xs font-bold text-amber-300 cursor-pointer backdrop-blur"
               >
                 <Palette className="w-3.5 h-3.5" />
-                着せ替え (Lv.{levelInfo.level})
+                着せ替え
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ======== ワールド別カリキュラムロードマップ ======== */}
-      <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-black text-white">クエスト・ロードマップ</h2>
-          <span className="text-xs text-slate-400">
-            どのステージからでも自由に練習＆復習できます
-          </span>
+      {/* ======== ワールド・クイックフィルターバー ======== */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 className="text-lg sm:text-xl font-black text-white">カリキュラム・ロードマップ</h2>
+            <p className="text-xs text-slate-400">
+              どのワールド・ステージからでも自由に挑戦＆復習できます
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setSelectedWorldFilter('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                selectedWorldFilter === 'all'
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                  : 'bg-[#0F1420] border-white/10 text-slate-300 hover:text-white'
+              }`}
+            >
+              すべて ({WORLDS.length})
+            </button>
+            {WORLDS.map((w) => {
+              const wl = getLessonsByWorld(w.id);
+              const cleared = wl.filter((l) => progress.lessons[l.id]?.completed).length;
+              const isSelected = selectedWorldFilter === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setSelectedWorldFilter(w.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-white/15 text-white border-white/40 shadow'
+                      : 'bg-[#0F1420] border-white/10 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: w.accentColor }}
+                  />
+                  <span>W{w.id}</span>
+                  <span className="font-mono text-[10px] opacity-75">
+                    {cleared}/{wl.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="space-y-5">
-          {WORLDS.map((world) => {
+        {/* ======== ワールド一覧 ======== */}
+        <div className="space-y-4">
+          {visibleWorlds.map((world) => {
             const worldLessons = getLessonsByWorld(world.id);
             const worldCleared = worldLessons.filter(
               (l) => progress.lessons[l.id]?.completed
             ).length;
 
-            if (world.locked) {
-              return (
-                <div
-                  key={world.id}
-                  className="rounded-3xl bg-[#0C1018]/80 border border-white/5 p-5 opacity-75"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-center">
-                        <Lock className="w-5 h-5 text-slate-500" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white/5"
-                            style={{ color: world.accentColor }}
-                          >
-                            {world.code}
-                          </span>
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-400/25">
-                            {world.comingSoonLabel}
-                          </span>
-                        </div>
-                        <h3 className="text-base font-bold text-slate-200 mt-0.5">{world.title}</h3>
-                        <p className="text-xs text-slate-500 mt-0.5">{world.description}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-
             return (
               <div
                 key={world.id}
-                className="rounded-3xl bg-[#0F1420] border border-white/10 p-5 shadow-xl"
+                className="rounded-3xl bg-[#0F1420] border border-white/10 p-4 sm:p-5 shadow-xl"
               >
                 {/* ワールドヘッダー */}
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pb-3 border-b border-white/10">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className="text-[11px] font-mono font-black px-2.5 py-0.5 rounded-md"
                         style={{
@@ -266,11 +296,13 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                       </span>
                       <span className="text-xs text-slate-400">{world.subtitle}</span>
                     </div>
-                    <h3 className="text-lg font-black text-white mt-1">{world.title}</h3>
-                    <p className="text-xs text-slate-400 mt-1">{world.description}</p>
+                    <h3 className="text-base sm:text-lg font-black text-white mt-1">
+                      {world.title}
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">{world.description}</p>
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="text-xs font-mono font-bold text-slate-300">
                       {worldCleared} / {worldLessons.length} CLEAR
                     </div>
@@ -287,17 +319,25 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                 </div>
 
                 {/* レッスンカード一覧 */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                   {worldLessons.map((lesson) => {
                     const rec = progress.lessons[lesson.id];
                     const isNext = nextRecommended.id === lesson.id;
+                    const hasGuitar = Boolean(
+                      (lesson.leadGuitar && lesson.leadGuitar.length > 0) ||
+                        (lesson.chords && lesson.chords.length > 0)
+                    );
+                    const isStaffLesson =
+                      lesson.recommendedViewMode === 'staff-tab' ||
+                      lesson.recommendedViewMode === 'staff';
+                    const isTabLesson = lesson.recommendedViewMode === 'tab';
 
                     return (
                       <button
                         key={lesson.id}
                         type="button"
                         onClick={() => onStartLesson(lesson)}
-                        className={`group relative rounded-2xl p-4 border text-left transition-all flex flex-col justify-between cursor-pointer ${
+                        className={`group relative rounded-2xl p-3.5 border text-left transition-all flex flex-col justify-between cursor-pointer ${
                           lesson.isBoss
                             ? 'bg-gradient-to-br from-amber-500/12 via-slate-900/90 to-slate-900/90 border-amber-400/35 hover:border-amber-300'
                             : lesson.kind === 'free-jam'
@@ -310,15 +350,15 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                         }`}
                       >
                         <div>
-                          <div className="flex items-center justify-between gap-2 mb-2">
+                          <div className="flex items-center justify-between gap-1.5 mb-2">
                             <span className="text-[10px] font-mono font-bold text-slate-400 flex items-center gap-1">
                               {lesson.isBoss && <Crown className="w-3.5 h-3.5 text-amber-400" />}
                               STAGE {lesson.worldId}-{lesson.order}
                             </span>
                             {rec?.completed ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                             ) : isNext ? (
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
+                              <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
                                 NEXT
                               </span>
                             ) : null}
@@ -327,12 +367,36 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                           <div className="font-bold text-sm text-white group-hover:text-cyan-200 transition-colors leading-snug">
                             {lesson.title}
                           </div>
-                          <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                          <p className="text-[11px] text-slate-400 mt-1 leading-relaxed line-clamp-2">
                             {lesson.subtitle}
                           </p>
+
+                          {/* 特徴タグ（バンド伴奏・TAB譜・五線譜） */}
+                          {(hasGuitar || isStaffLesson || isTabLesson) && (
+                            <div className="flex flex-wrap items-center gap-1 mt-2">
+                              {hasGuitar && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-bold">
+                                  <Guitar className="w-2.5 h-2.5" />
+                                  セッション
+                                </span>
+                              )}
+                              {isStaffLesson && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 text-[9px] font-bold">
+                                  <BookOpen className="w-2.5 h-2.5" />
+                                  五線譜+TAB
+                                </span>
+                              )}
+                              {isTabLesson && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[9px] font-bold">
+                                  <BookOpen className="w-2.5 h-2.5" />
+                                  TAB譜
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
-                        <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-white/5">
+                        <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/5">
                           <div className="flex items-center gap-0.5">
                             {[1, 2, 3].map((s) => (
                               <Star
@@ -344,8 +408,13 @@ export const WorldMap: React.FC<WorldMapProps> = ({
                                 }`}
                               />
                             ))}
+                            {rec?.bestAccuracy ? (
+                              <span className="ml-1 text-[10px] font-mono text-slate-400">
+                                {rec.bestAccuracy}%
+                              </span>
+                            ) : null}
                           </div>
-                          <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400 group-hover:text-cyan-300">
+                          <div className="flex items-center gap-0.5 text-[10px] font-mono text-slate-400 group-hover:text-cyan-300">
                             <span>+{lesson.xpReward}XP</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </div>

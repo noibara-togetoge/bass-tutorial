@@ -106,6 +106,96 @@ export function midiToNoteName(midi: number): string {
   return `${name}${octave}`;
 }
 
+export function midiToShortNoteName(midi: number): string {
+  const rounded = Math.round(midi);
+  return NOTE_NAMES[((rounded % 12) + 12) % 12];
+}
+
+export interface BassStaffPosition {
+  /**
+   * ヘ音記号（エレキベース実音1オクターブ下・8vb記譜）における五線譜上の段数。
+   * 0 = 第1線 (実音G1 / 記譜G2)
+   * 2 = 第2線 (B)
+   * 4 = 第3線 (D・真ん中の線 = 2弦開放)
+   * 6 = 第4線 (F・ヘ音記号の2つの点に挟まれた線)
+   * 8 = 第5線 (A・一番上の線)
+   * -2 = 下第1加線 (E・4弦開放)
+   */
+  diatonicStep: number;
+  accidental: '#' | 'b' | null;
+  letter: string;
+  displayName: string;
+  /** 必要な加線の diatonicStep 配列（例: [-2], [10, 12]） */
+  ledgerLines: number[];
+}
+
+const SHARP_SEMITONE_MAP: { diatonic: number; letter: string; accidental: '#' | null }[] = [
+  { diatonic: 0, letter: 'C', accidental: null },
+  { diatonic: 0, letter: 'C', accidental: '#' },
+  { diatonic: 1, letter: 'D', accidental: null },
+  { diatonic: 1, letter: 'D', accidental: '#' },
+  { diatonic: 2, letter: 'E', accidental: null },
+  { diatonic: 3, letter: 'F', accidental: null },
+  { diatonic: 3, letter: 'F', accidental: '#' },
+  { diatonic: 4, letter: 'G', accidental: null },
+  { diatonic: 4, letter: 'G', accidental: '#' },
+  { diatonic: 5, letter: 'A', accidental: null },
+  { diatonic: 5, letter: 'A', accidental: '#' },
+  { diatonic: 6, letter: 'B', accidental: null },
+];
+
+const FLAT_SEMITONE_MAP: { diatonic: number; letter: string; accidental: 'b' | null }[] = [
+  { diatonic: 0, letter: 'C', accidental: null },
+  { diatonic: 1, letter: 'D', accidental: 'b' },
+  { diatonic: 1, letter: 'D', accidental: null },
+  { diatonic: 2, letter: 'E', accidental: 'b' },
+  { diatonic: 2, letter: 'E', accidental: null },
+  { diatonic: 3, letter: 'F', accidental: null },
+  { diatonic: 4, letter: 'G', accidental: 'b' },
+  { diatonic: 4, letter: 'G', accidental: null },
+  { diatonic: 5, letter: 'A', accidental: 'b' },
+  { diatonic: 5, letter: 'A', accidental: null },
+  { diatonic: 6, letter: 'B', accidental: 'b' },
+  { diatonic: 6, letter: 'B', accidental: null },
+];
+
+// 基準音：実音 G1 (MIDI 31) = オクターブ1 の diatonic 4 → 絶対ダイアトニック位置 = 1 * 7 + 4 = 11
+const G1_ABS_DIATONIC = 11;
+
+/**
+ * ベース実音MIDIをヘ音記号（Bass Clef / 8vb標準ベース楽譜）上の音符位置に変換する
+ */
+export function midiToBassStaffPosition(
+  midi: number,
+  preferFlats = false
+): BassStaffPosition {
+  const rounded = Math.round(midi);
+  const octave = Math.floor(rounded / 12) - 1;
+  const pc = ((rounded % 12) + 12) % 12;
+  const entry = preferFlats ? FLAT_SEMITONE_MAP[pc] : SHARP_SEMITONE_MAP[pc];
+  const absDiatonic = octave * 7 + entry.diatonic;
+  const diatonicStep = absDiatonic - G1_ABS_DIATONIC;
+
+  const ledgerLines: number[] = [];
+  if (diatonicStep <= -2) {
+    for (let s = -2; s >= diatonicStep; s -= 2) {
+      ledgerLines.push(s);
+    }
+  } else if (diatonicStep >= 10) {
+    for (let s = 10; s <= diatonicStep; s += 2) {
+      ledgerLines.push(s);
+    }
+  }
+
+  return {
+    diatonicStep,
+    accidental: entry.accidental,
+    letter: entry.letter,
+    displayName: `${entry.letter}${entry.accidental === '#' ? '♯' : entry.accidental === 'b' ? '♭' : ''}`,
+    ledgerLines,
+  };
+}
+
 export function getCentsOffset(freq: number, targetMidi: number): number {
   const targetFreq = midiToFrequency(targetMidi);
   return Math.round(1200 * Math.log2(freq / targetFreq));
@@ -167,13 +257,15 @@ export function getLevelInfo(xp: number): {
   nextLevelXp: number;
   progress: number;
 } {
-  const thresholds = [0, 120, 280, 480, 720, 1000, 1350, 1750, 2200, 2700];
+  const thresholds = [0, 120, 280, 480, 720, 1000, 1350, 1750, 2200, 2700, 3300, 4000];
   const titles = [
     'ベース見習い',
     'はじめての低音使い',
     'リズムの目覚め',
     'フレット探検家',
+    'TAB譜リーダー',
     '8ビートの番人',
+    '五線譜の開拓者',
     'グルーヴ職人',
     'ボトムエンドの覇者',
     'セッション・ベーシスト',
@@ -189,7 +281,7 @@ export function getLevelInfo(xp: number): {
   }
 
   const base = thresholds[level - 1] ?? 0;
-  const next = thresholds[level] ?? base + 600;
+  const next = thresholds[level] ?? base + 700;
   const currentLevelXp = xp - base;
   const needed = Math.max(1, next - base);
 

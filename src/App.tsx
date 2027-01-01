@@ -144,7 +144,7 @@ export function App() {
                 bass-tutorial
               </div>
               <div className="text-[10px] font-mono text-slate-400 -mt-0.5 hidden sm:block">
-                3D INTERACTIVE BASS STUDIO
+                3D BASS &amp; BAND SESSION STUDIO
               </div>
             </div>
           </button>

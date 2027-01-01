@@ -46,6 +46,37 @@ export interface NoteEvent {
   label?: string;
 }
 
+export type GuitarTone =
+  | 'rock-lead'
+  | 'clean-pop'
+  | 'funk-clean'
+  | 'blues-overdrive'
+  | 'slap-funk';
+
+export type ChordBackingStyle = 'power' | 'strum' | 'funk-stab' | 'arpeggio' | 'pad';
+
+export interface GuitarNoteEvent {
+  id: string;
+  beat: number;
+  duration: number;
+  midi: number;
+  velocity?: number;
+  /** 表現力のあるチョーキング（半音単位、例: 1〜2） */
+  bend?: number;
+  palmMute?: boolean;
+}
+
+export interface ChordEvent {
+  beat: number;
+  duration: number;
+  symbol: string;
+  /** ギター中音域のコードボイシング（MIDI 52〜72付近、ベース帯域と分離） */
+  notes: number[];
+  style?: ChordBackingStyle;
+}
+
+export type ScoreViewMode = 'highway' | 'tab' | 'staff-tab' | 'staff';
+
 export type DrumGroove = 'metronome' | 'steady4' | 'rock8' | 'funk' | 'disco' | 'slap' | 'shuffle';
 
 export type LessonKind =
@@ -55,6 +86,11 @@ export type LessonKind =
   | 'posture-guide'
   | 'rhythm-play'
   | 'free-jam';
+
+export interface ReadingGuide {
+  title: string;
+  points: string[];
+}
 
 export interface Lesson {
   id: string;
@@ -68,6 +104,20 @@ export interface Lesson {
   bpm: number;
   totalBeats: number;
   groove: DrumGroove;
+  genre?: string;
+  keyLabel?: string;
+  /** 曲の音楽的意図・バンドアンサンブルにおけるベースの役割 */
+  songConcept?: string;
+  /** このレッスンで推奨される初期譜面モード */
+  recommendedViewMode?: ScoreViewMode;
+  /** 読譜レッスンのミニ解説 */
+  readingGuide?: ReadingGuide;
+  /** バッキングギターの音色 */
+  guitarTone?: GuitarTone;
+  /** コード進行＆ギターバッキング */
+  chords?: ChordEvent[];
+  /** リードギターのメロディ／リフ */
+  leadGuitar?: GuitarNoteEvent[];
   coachIntro: string;
   tips: string[];
   focusFrets?: [number, number];

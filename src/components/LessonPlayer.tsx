@@ -2,14 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   Camera,
   CheckCircle2,
   Drum,
   Eye,
+  Guitar,
   Keyboard,
+  Layers,
   Lightbulb,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
+  Music,
   Pause,
   Play,
   Repeat,
@@ -25,13 +31,16 @@ import type {
   CameraPreset,
   JudgmentType,
   Lesson,
+  NoteEvent,
   PickguardStyle,
   PitchReading,
   PracticeMode,
+  ScoreViewMode,
 } from '../types/bass';
 import { BASS_STRINGS, FINGER_META, matchesTargetBassNote } from '../utils/music';
 import { ensureAudioReady, getAudioContext } from '../audio/AudioManager';
 import { playBassNote, playSuccessChime } from '../audio/BassSynth';
+import { playBackingChord, playLeadGuitarNote } from '../audio/BandSynth';
 import { playClick, scheduleDrumEighthStep } from '../audio/DrumSynth';
 import { sharedPitchDetector } from '../audio/PitchDetector';
 import {
@@ -42,6 +51,7 @@ import {
   type CameraFocusPoint,
 } from './Bass3D';
 import { RhythmHighway, type NoteHitState } from './RhythmHighway';
+import { SheetMusicViewer } from './SheetMusicViewer';
 import { BlackstarAmpGuide } from './BlackstarAmpGuide';
 import { PostureGuide } from './PostureGuide';
 import { TunerPanel } from './TunerModal';
@@ -65,10 +75,17 @@ interface LessonPlayerProps {
 }
 
 const CAMERA_OPTIONS: { id: CameraPreset; label: string; shortLabel: string }[] = [
-  { id: 'player', label: 'プレイヤー視点', shortLabel: 'プレイヤー' },
+  { id: 'player', label: 'プレイヤー', shortLabel: '手元' },
   { id: 'neck', label: 'ネック拡大', shortLabel: 'ネック' },
   { id: 'front', label: '正面', shortLabel: '正面' },
   { id: 'full', label: '全体', shortLabel: '全体' },
+];
+
+const SCORE_VIEW_OPTIONS: { id: ScoreViewMode; label: string; shortLabel: string }[] = [
+  { id: 'highway', label: 'リズムレーン', shortLabel: 'レーン' },
+  { id: 'tab', label: 'TAB譜', shortLabel: 'TAB' },
+  { id: 'staff-tab', label: '五線譜+TAB', shortLabel: '2段譜' },
+  { id: 'staff', label: '五線譜のみ', shortLabel: '五線譜' },
 ];
 
 const MIN_CLEAR_ACCURACY = 50;
@@ -100,6 +117,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [cameraFocus, setCameraFocus] = useState<CameraFocusPoint | null>(null);
   const focusSeqRef = useRef(0);
 
+  // 3D表示サイズ（譜面集中時にコンパクト／非表示へ即切替可能）
+  const [bassViewSize, setBassViewSize] = useState<'normal' | 'compact' | 'hidden'>('normal');
+
+  // 譜面表示モード＆読譜サポート設定
+  const [scoreViewMode, setScoreViewMode] = useState<ScoreViewMode>(
+    lesson.recommendedViewMode ?? 'highway'
+  );
+  const [showNoteNames, setShowNoteNames] = useState(true);
+  const [showFingers, setShowFingers] = useState(true);
+
   // World 0-1 パーツ探索状態
   const [discoveredParts, setDiscoveredParts] = useState<string[]>([]);
   const [selectedPart, setSelectedPart] = useState<BassPartHotspot | null>(null);
@@ -114,12 +141,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   >({});
   const vibRef = useRef<Record<BassStringNumber, number>>({ 4: 0, 3: 0, 2: 0, 1: 0 });
 
-  // リズムゲーム状態
+  // リズム＆バンドセッション状態
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('demo');
   const [isPlaying, setIsPlaying] = useState(false);
   const [tempoPercent, setTempoPercent] = useState(100);
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [drumsEnabled, setDrumsEnabled] = useState(true);
+  const [guitarEnabled, setGuitarEnabled] = useState(true);
   const [guideBassEnabled, setGuideBassEnabled] = useState(true);
 
   const [currentBeat, setCurrentBeat] = useState(-4);
@@ -153,6 +181,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const startAudioTimeRef = useRef<number>(0);
   const scheduledNotesRef = useRef<Set<string>>(new Set());
   const scheduledDrumsRef = useRef<Set<number>>(new Set());
+  const scheduledChordsRef = useRef<Set<number>>(new Set());
+  const scheduledGuitarRef = useRef<Set<string>>(new Set());
   const demoTimeoutsRef = useRef<number[]>([]);
   const noteStatesRef = useRef<Record<string, NoteHitState>>({});
   const comboRef = useRef(0);
@@ -164,6 +194,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const lastSoundBeatRef = useRef(-Infinity);
   const micRunValidRef = useRef(false);
 
+  const hasBandGuitar = Boolean(
+    (lesson.leadGuitar && lesson.leadGuitar.length > 0) ||
+      (lesson.chords && lesson.chords.length > 0)
+  );
+
   const clearDemoTimeouts = useCallback(() => {
     demoTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
     demoTimeoutsRef.current = [];
@@ -172,12 +207,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const effectiveBpm = Math.max(40, Math.round((lesson.bpm * tempoPercent) / 100));
   const secPerBeat = 60 / effectiveBpm;
 
-  // レッスン切り替え時にリセット
+  // レッスン切り替え時にリセット＆推奨譜面モードを自動適用
   useEffect(() => {
     clearDemoTimeouts();
     setCameraPreset(lesson.defaultCamera ?? 'player');
     setCameraResetKey((k) => k + 1);
     setCameraFocus(null);
+    setBassViewSize('normal');
+    setScoreViewMode(lesson.recommendedViewMode ?? 'highway');
     setDiscoveredParts([]);
     setSelectedPart(null);
     setPostureHighlights([]);
@@ -196,8 +233,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setLastJudgment(null);
     setResultModal(null);
     setTempoPercent(100);
+    setGuitarEnabled(true);
     scheduledNotesRef.current.clear();
     scheduledDrumsRef.current.clear();
+    scheduledChordsRef.current.clear();
+    scheduledGuitarRef.current.clear();
     lastSoundBeatRef.current = -Infinity;
     micRunValidRef.current = false;
   }, [lesson, clearDemoTimeouts]);
@@ -241,7 +281,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   // 判定登録ヘルパー
   const applyJudgment = useCallback((noteId: string, type: JudgmentType) => {
-    if (noteStatesRef.current[noteId]?.status && noteStatesRef.current[noteId]?.status !== 'pending') {
+    if (
+      noteStatesRef.current[noteId]?.status &&
+      noteStatesRef.current[noteId]?.status !== 'pending'
+    ) {
       return;
     }
     noteStatesRef.current[noteId] = {
@@ -274,7 +317,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     const hits = states.filter((s) => s.status === 'hit').length;
     const accuracy = Math.round((hits / total) * 100);
 
-    // お手本モード：再生のみでクリアとしない
     if (practiceMode === 'demo') {
       setResultModal({
         status: 'demo-finished',
@@ -287,7 +329,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       return;
     }
 
-    // タッチ試奏モード：練習専用のためクリアとしない
     if (practiceMode === 'keyboard') {
       setResultModal({
         status: 'keyboard-finished',
@@ -300,7 +341,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       return;
     }
 
-    // マイク判定モード：マイクが有効な状態で正答率基準を満たした場合のみクリア
     const passed =
       micRunValidRef.current &&
       sharedPitchDetector.isActive() &&
@@ -334,7 +374,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     });
   }, [clearDemoTimeouts, lesson.id, lesson.notes.length, onLessonComplete, practiceMode]);
 
-  // 再生開始・一時停止・リスタート
+  // 再生リセット
   const resetRun = useCallback(() => {
     clearDemoTimeouts();
     setIsPlaying(false);
@@ -352,11 +392,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     setResultModal(null);
     scheduledNotesRef.current.clear();
     scheduledDrumsRef.current.clear();
+    scheduledChordsRef.current.clear();
+    scheduledGuitarRef.current.clear();
     lastSoundBeatRef.current = -Infinity;
     micRunValidRef.current = false;
   }, [clearDemoTimeouts]);
 
-  // モード切替時のマイク制御（途中切替での不正クリアを防ぐため常にリセット）
+  // モード切替時のマイク制御
   const handleSwitchMode = async (mode: PracticeMode) => {
     setMicError(null);
     resetRun();
@@ -365,11 +407,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       try {
         await sharedPitchDetector.start();
         setMicActive(true);
-        setGuideBassEnabled(false); // マイク判定時は自分の音を聴きやすくするためデフォルトOFF
+        setGuideBassEnabled(false);
       } catch {
         setMicActive(false);
         setMicError(
-          'マイク許可が得られませんでした。ステージをクリアするにはマイク判定が必要なため、ブラウザのマイク設定を確認してください（リズム確認には「お手本」「タッチ試奏」が使えます）。'
+          'マイク許可が得られませんでした。クリアにはマイク判定が必要なため、ブラウザのマイク権限を確認してください。'
         );
       }
     } else {
@@ -401,7 +443,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
       }
     }
 
-    const startingFresh = Boolean(resultModal) || currentBeatRef.current >= lesson.totalBeats || currentBeatRef.current <= -4;
+    const startingFresh =
+      Boolean(resultModal) ||
+      currentBeatRef.current >= lesson.totalBeats ||
+      currentBeatRef.current <= -4;
     if (resultModal || currentBeatRef.current >= lesson.totalBeats) {
       resetRun();
     }
@@ -415,12 +460,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     }
 
     const resumeBeat = currentBeatRef.current >= lesson.totalBeats ? -4 : currentBeatRef.current;
-    // resumeBeat が現在時刻になるように開始基準時刻を逆算
     startAudioTimeRef.current = ctx.currentTime - (resumeBeat + 4) * secPerBeat;
     setIsPlaying(true);
   };
 
-  // メインゲームループ（オーディオ同期＋3D連動＋マイク判定）
+  // メインゲーム＆バンドセッション同期ループ
   useEffect(() => {
     if (!isPlaying || lesson.kind !== 'rhythm-play') return;
 
@@ -428,12 +472,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
     const tick = () => {
       const elapsedSec = ctx.currentTime - startAudioTimeRef.current;
-      const beat = elapsedSec / secPerBeat - 4; // -4 〜 0 がカウントイン、0 〜 totalBeats が本編
+      const beat = elapsedSec / secPerBeat - 4;
       currentBeatRef.current = beat;
       setCurrentBeat(beat);
 
-      // 1) カウントイン＆ドラムビートの先読みスケジューリング
       const lookaheadBeats = 0.28 / secPerBeat;
+
+      // 1) カウントイン＆ドラムビートの先読みスケジューリング
       const startEighth = Math.floor((beat - 0.1) * 2);
       const endEighth = Math.floor((beat + lookaheadBeats) * 2);
 
@@ -450,16 +495,55 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
         scheduledDrumsRef.current.add(e);
         if (stepBeat < 0) {
-          // カウントイン（4拍：1, 2, 3, 4）
           if (e % 2 === 0) {
-            playClick(when, stepBeat === -4, 0.28);
+            playClick(when, stepBeat === -4, 0.26);
           }
         } else if (drumsEnabled) {
-          scheduleDrumEighthStep(lesson.groove, e, when, 0.9);
+          scheduleDrumEighthStep(lesson.groove, e, when, 0.85);
         }
       }
 
-      // 2) ノーツ再生（お手本 / ガイドON時）＆ 3D弦振動
+      // 2) ギターバッキング（コード＆リードギター）の先読みスケジューリング
+      if (guitarEnabled) {
+        const chordList = lesson.chords ?? [];
+        for (let idx = 0; idx < chordList.length; idx++) {
+          if (scheduledChordsRef.current.has(idx)) continue;
+          const chord = chordList[idx];
+          if (chord.beat <= beat + lookaheadBeats) {
+            scheduledChordsRef.current.add(idx);
+            const when = startAudioTimeRef.current + (chord.beat + 4) * secPerBeat;
+            if (when >= ctx.currentTime - 0.05) {
+              playBackingChord(chord.notes, {
+                when: Math.max(ctx.currentTime, when),
+                durationSec: Math.max(0.14, chord.duration * secPerBeat * 0.96),
+                volume: practiceMode === 'mic' ? 0.11 : 0.14,
+                style: chord.style ?? 'strum',
+              });
+            }
+          }
+        }
+
+        const leadList = lesson.leadGuitar ?? [];
+        for (const gNote of leadList) {
+          if (scheduledGuitarRef.current.has(gNote.id)) continue;
+          if (gNote.beat <= beat + lookaheadBeats) {
+            scheduledGuitarRef.current.add(gNote.id);
+            const when = startAudioTimeRef.current + (gNote.beat + 4) * secPerBeat;
+            if (when >= ctx.currentTime - 0.05) {
+              playLeadGuitarNote(gNote.midi, {
+                when: Math.max(ctx.currentTime, when),
+                durationSec: Math.max(0.14, gNote.duration * secPerBeat * 0.95),
+                volume: (gNote.velocity ?? 1.0) * (practiceMode === 'mic' ? 0.16 : 0.21),
+                tone: lesson.guitarTone ?? 'rock-lead',
+                bend: gNote.bend,
+                palmMute: gNote.palmMute,
+              });
+            }
+          }
+        }
+      }
+
+      // 3) ベースノーツ再生（お手本 / ガイドON時）＆ 3D弦振動
       for (const note of lesson.notes) {
         if (scheduledNotesRef.current.has(note.id)) continue;
         if (note.beat <= beat + lookaheadBeats) {
@@ -470,7 +554,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             playBassNote(note.string, note.fret, {
               when: Math.max(ctx.currentTime, when),
               durationSec: Math.max(0.18, note.duration * secPerBeat * 0.92),
-              volume: practiceMode === 'demo' ? 0.68 : 0.34,
+              volume: practiceMode === 'demo' ? 0.72 : 0.34,
               technique: note.technique,
               slideFromFret: note.slideFromFret,
             });
@@ -491,7 +575,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
       }
 
-      // 3) マイク判定モード：リアルタイム音程チェック
+      // 4) マイク判定モード：リアルタイム音程チェック
       if (practiceMode === 'mic' && sharedPitchDetector.isActive()) {
         const reading = sharedPitchDetector.read(micSensitivity);
         setPitchReading(reading);
@@ -499,21 +583,19 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         if (reading.rms >= micSensitivity) {
           lastSoundBeatRef.current = beat;
         }
-        const rmsDrop = prevMicRmsRef.current > micSensitivity * 1.4 && reading.rms < micSensitivity * 0.9;
+        const rmsDrop =
+          prevMicRmsRef.current > micSensitivity * 1.4 && reading.rms < micSensitivity * 0.9;
         prevMicRmsRef.current = reading.rms;
 
-        // 判定窓内（±0.42拍）の未判定ノーツをチェック
         for (const note of lesson.notes) {
           if (noteStatesRef.current[note.id]) continue;
           const diff = beat - note.beat;
           if (Math.abs(diff) <= 0.42) {
             let matched = false;
             if (note.technique === 'mute') {
-              // ミュートノーツ：直前に音が鳴っており、そこから音が止まった（音量低下）場合にOK
               const hadRecentSound = beat - lastSoundBeatRef.current <= 2.5;
               matched = rmsDrop || (hadRecentSound && reading.rms < micSensitivity * 1.1);
             } else if (note.technique === 'ghost') {
-              // ゴーストノート：パーカッシブな打音（音量スパイクまたはミュートアタック）でOK
               matched = reading.rms >= micSensitivity * 0.85 || rmsDrop;
             } else {
               matched = matchesTargetBassNote(reading.frequency, note.string, note.fret, 70);
@@ -527,7 +609,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
       }
 
-      // 4) 通り過ぎたノーツのMISS処理（demo以外）
+      // 5) 通り過ぎたノーツのMISS処理
       if (practiceMode !== 'demo') {
         for (const note of lesson.notes) {
           if (!noteStatesRef.current[note.id] && beat - note.beat > 0.48) {
@@ -536,13 +618,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
       }
 
-      // 5) 曲の終端処理（ループ or クリア）
+      // 6) 曲の終端処理
       if (beat >= lesson.totalBeats + 1.0) {
         if (loopEnabled) {
           clearDemoTimeouts();
-          startAudioTimeRef.current = ctx.currentTime - 2 * secPerBeat; // 2拍準備してループ
+          startAudioTimeRef.current = ctx.currentTime - 2 * secPerBeat;
           scheduledNotesRef.current.clear();
           scheduledDrumsRef.current.clear();
+          scheduledChordsRef.current.clear();
+          scheduledGuitarRef.current.clear();
           noteStatesRef.current = {};
           setNoteStates({});
           lastSoundBeatRef.current = -Infinity;
@@ -565,6 +649,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     lesson,
     secPerBeat,
     drumsEnabled,
+    guitarEnabled,
     guideBassEnabled,
     practiceMode,
     micSensitivity,
@@ -575,7 +660,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     finishRhythmRun,
   ]);
 
-  // マイクアイドル時（停止中）でも入力モニターを動かす
+  // マイク停止中アイドルモニター
   useEffect(() => {
     if (isPlaying || practiceMode !== 'mic' || !micActive) return;
     let id: number;
@@ -587,12 +672,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     return () => cancelAnimationFrame(id);
   }, [isPlaying, practiceMode, micActive, micSensitivity]);
 
-  // キーボード／クリック手動演奏（ガイド＆キーボード試奏モード用）
+  // キーボード／タッチ試奏ハンドラ
   const handleManualPluck = useCallback(
     (stringNum: BassStringNumber | 'any') => {
       void ensureAudioReady();
 
-      // 再生中かつガイドモードなら、最寄りの判定窓ノーツを判定
       if (isPlaying && practiceMode === 'keyboard') {
         const beat = currentBeatRef.current;
         const candidates = lesson.notes
@@ -618,7 +702,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         }
       }
 
-      // 窓外または停止中は開放弦を普通に試奏
       const s: BassStringNumber = stringNum === 'any' ? 4 : stringNum;
       playBassNote(s, 0, { durationSec: 0.65 });
       triggerStringVibration(s, 0.9);
@@ -626,7 +709,21 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     [isPlaying, practiceMode, lesson.notes, triggerStringVibration, applyJudgment]
   );
 
-  // キーボードショートカット（A=4弦, S=3弦, D=2弦, F=1弦, Space=オート/再生）
+  // 楽譜上の音符クリックで音確認プレビュー
+  const handlePreviewNote = useCallback(
+    (note: NoteEvent) => {
+      void ensureAudioReady();
+      playBassNote(note.string, note.fret, {
+        durationSec: Math.max(0.35, note.duration * 0.55),
+        technique: note.technique,
+        slideFromFret: note.slideFromFret,
+      });
+      triggerStringVibration(note.string, 0.85);
+    },
+    [triggerStringVibration]
+  );
+
+  // キーボードショートカット
   useEffect(() => {
     if (lesson.kind !== 'rhythm-play') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -645,7 +742,29 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lesson.kind, practiceMode, isPlaying, handleManualPluck]);
 
-  // 3Dベース上の現在＆次ノーツのハイライトを計算
+  // 現在のリアルタイムコード名
+  const currentChordSymbol = useMemo(() => {
+    if (!lesson.chords || lesson.chords.length === 0) return null;
+    const active = [...lesson.chords]
+      .reverse()
+      .find((c) => currentBeat >= c.beat - 0.05 && currentBeat <= c.beat + c.duration + 0.5);
+    return active?.symbol ?? lesson.chords[0].symbol;
+  }, [lesson.chords, currentBeat]);
+
+  // 曲全体のコード進行サマリー（連続重複を除いた並び）
+  const chordProgressionSummary = useMemo(() => {
+    if (!lesson.chords || lesson.chords.length === 0) return [];
+    const seen: string[] = [];
+    for (const c of lesson.chords) {
+      if (seen[seen.length - 1] !== c.symbol) {
+        seen.push(c.symbol);
+      }
+      if (seen.length >= 8) break;
+    }
+    return seen;
+  }, [lesson.chords]);
+
+  // 3Dベース上の現在＆次ノーツのハイライト
   const active3DHighlights: ActiveFretHighlight[] = useMemo(() => {
     if (lesson.kind === 'posture-guide') return postureHighlights;
     if (lesson.kind === 'free-jam') return jamHighlights;
@@ -672,7 +791,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     }));
   }, [lesson.kind, lesson.notes, currentBeat, postureHighlights, jamHighlights]);
 
-  // 3D指板クリック試奏
   const handleFretClick = useCallback(
     (stringNum: BassStringNumber, fret: number) => {
       void ensureAudioReady();
@@ -705,7 +823,6 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     }
   };
 
-  // World 0 系（パーツ探索・アンプ・チューナー・構え方）＆フリージャムの完了処理
   const completeNonRhythmLesson = () => {
     const { xpGained } = onLessonComplete(lesson.id, 3, 100, 1000);
     setResultModal({
@@ -718,11 +835,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     });
   };
 
+  const cycleBassViewSize = () => {
+    setBassViewSize((prev) =>
+      prev === 'normal' ? 'compact' : prev === 'compact' ? 'hidden' : 'normal'
+    );
+  };
+
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-10 pt-3 space-y-3 sm:space-y-4">
-      {/* トップヘッダー：戻る＋レッスン名＋視点切替 */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
-        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+    <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-10 pt-3 space-y-3">
+      {/* ======== 1. コンパクト・レッスンヘッダー ======== */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -732,158 +855,184 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs sm:text-sm font-bold text-slate-200 transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">マップへ戻る</span>
-            <span className="sm:hidden">戻る</span>
+            <span className="hidden sm:inline">マップ</span>
           </button>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
-                WORLD {lesson.worldId} - {lesson.order}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+                W{lesson.worldId}-{lesson.order}
               </span>
               {lesson.isBoss && (
-                <span className="text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
                   ★ BOSS
                 </span>
               )}
-              {lesson.kind === 'free-jam' && (
-                <span className="text-[10px] sm:text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/40">
-                  FREE JAM
+              {lesson.genre && (
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white/5 text-slate-300 border border-white/10">
+                  {lesson.genre}
+                </span>
+              )}
+              {lesson.keyLabel && (
+                <span className="text-[10px] font-mono text-emerald-300">
+                  {lesson.keyLabel}
                 </span>
               )}
               {lesson.kind === 'rhythm-play' && (
-                <span className="text-[11px] sm:text-xs font-mono text-slate-400">
+                <span className="text-[11px] font-mono text-slate-400">
                   BPM {effectiveBpm}
                 </span>
               )}
             </div>
-            <h2 className="text-base sm:text-xl font-black text-white mt-0.5 truncate">
+            <h2 className="text-base sm:text-lg font-black text-white mt-0.5 truncate">
               {lesson.title}
             </h2>
           </div>
         </div>
 
-        {/* カメラ視点切替ピル */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0F1420] border border-white/10 overflow-x-auto max-w-full">
-          <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 mx-1 shrink-0" />
-          {CAMERA_OPTIONS.map((cam) => (
+        {/* 右側：3Dカメラ＆表示密度コントロール */}
+        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+          {bassViewSize !== 'hidden' && (
+            <div className="flex items-center gap-0.5 p-1 rounded-xl bg-[#0F1420] border border-white/10">
+              <Camera className="w-3.5 h-3.5 text-slate-400 mx-1 shrink-0" />
+              {CAMERA_OPTIONS.map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => {
+                    setCameraPreset(cam.id);
+                    setCameraFocus(null);
+                    setCameraResetKey((k) => k + 1);
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    cameraPreset === cam.id
+                      ? 'bg-cyan-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <span className="hidden sm:inline">{cam.label}</span>
+                  <span className="sm:hidden">{cam.shortLabel}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setCameraFocus(null);
+                  setCameraResetKey((k) => k + 1);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                title="カメラリセット"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {lesson.kind === 'rhythm-play' && (
             <button
-              key={cam.id}
               type="button"
-              onClick={() => {
-                setCameraPreset(cam.id);
-                setCameraFocus(null);
-                setCameraResetKey((k) => k + 1);
-              }}
-              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                cameraPreset === cam.id
-                  ? 'bg-cyan-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+              onClick={cycleBassViewSize}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0F1420] hover:bg-white/10 border border-white/10 text-[11px] font-bold text-slate-300 whitespace-nowrap cursor-pointer shrink-0"
+              title="3Dベース表示サイズ切替（標準 → コンパクト → 譜面集中）"
             >
-              <span className="hidden sm:inline">{cam.label}</span>
-              <span className="sm:hidden">{cam.shortLabel}</span>
+              {bassViewSize === 'hidden' ? (
+                <Maximize2 className="w-3.5 h-3.5 text-cyan-400" />
+              ) : (
+                <Minimize2 className="w-3.5 h-3.5 text-cyan-400" />
+              )}
+              <span>
+                {bassViewSize === 'normal'
+                  ? '3D: 標準'
+                  : bassViewSize === 'compact'
+                    ? '3D: 小'
+                    : '3D: OFF (譜面集中)'}
+              </span>
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => {
-              setCameraFocus(null);
-              setCameraResetKey((k) => k + 1);
-            }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-            title="カメラ位置をリセット"
-            aria-label="カメラ位置をリセット"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
+          )}
         </div>
       </div>
 
-      {/* ======== 3D Fender Jazz Bass ヒーロービューポート ======== */}
-      <div
-        className={`relative w-full rounded-2xl overflow-hidden border border-white/10 bg-[#090C14] shadow-2xl ${
-          lesson.kind === 'explore-parts'
-            ? 'h-[320px] sm:h-[440px]'
-            : lesson.kind === 'rhythm-play'
-              ? 'h-[225px] sm:h-[310px]'
-              : 'h-[210px] sm:h-[270px]'
-        }`}
-      >
-        <Bass3D
-          finish={finish}
-          pickguard={pickguard}
-          cameraPreset={cameraPreset}
-          cameraResetKey={cameraResetKey}
-          focusPoint={cameraFocus}
-          highlights={active3DHighlights}
-          vibratingStrings={vibratingStrings}
-          showPartHotspots={lesson.kind === 'explore-parts'}
-          discoveredPartIds={discoveredParts}
-          selectedPartId={selectedPart?.id ?? null}
-          onSelectPart={(part) => handleSelectPart(part, false)}
-          onFretClick={handleFretClick}
-        />
+      {/* ======== 2. 3D Fender Jazz Bass ビューポート ======== */}
+      {bassViewSize !== 'hidden' && (
+        <div
+          className={`relative w-full rounded-2xl overflow-hidden border border-white/10 bg-[#090C14] shadow-2xl transition-all ${
+            lesson.kind === 'explore-parts'
+              ? 'h-[320px] sm:h-[420px]'
+              : bassViewSize === 'compact'
+                ? 'h-[145px] sm:h-[175px]'
+                : lesson.kind === 'rhythm-play'
+                  ? 'h-[200px] sm:h-[260px]'
+                  : 'h-[200px] sm:h-[250px]'
+          }`}
+        >
+          <Bass3D
+            finish={finish}
+            pickguard={pickguard}
+            cameraPreset={cameraPreset}
+            cameraResetKey={cameraResetKey}
+            focusPoint={cameraFocus}
+            highlights={active3DHighlights}
+            vibratingStrings={vibratingStrings}
+            showPartHotspots={lesson.kind === 'explore-parts'}
+            discoveredPartIds={discoveredParts}
+            selectedPartId={selectedPart?.id ?? null}
+            onSelectPart={(part) => handleSelectPart(part, false)}
+            onFretClick={handleFretClick}
+          />
 
-        {/* 3Dオーバーレイ：操作ヒント＆左手指カラー凡例 */}
-        <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 flex items-center gap-2 pointer-events-none max-w-[90%]">
-          <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] font-mono text-slate-300 truncate">
-            JAZZ BASS 3D • {finish.name}
-          </span>
-          <span className="hidden lg:inline px-2.5 py-1 rounded-lg bg-slate-950/65 backdrop-blur border border-white/10 text-[11px] text-slate-400 whitespace-nowrap">
-            ドラッグで回転 / 右ドラッグで移動 / ホイールで拡大縮小
-          </span>
-        </div>
-
-        {/* タッチ操作ヒント（スマホ・タブレット向け：指凡例がない画面に表示） */}
-        {lesson.kind !== 'rhythm-play' && lesson.kind !== 'posture-guide' && (
-          <div className="lg:hidden absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 pointer-events-none max-w-[calc(100%-20px)]">
-            <span className="inline-block px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] text-slate-300">
-              1本指: 回転 / 2本指: カメラ移動・拡大縮小
+          {/* 左上：モデル名＆リアルタイムコード表示 */}
+          <div className="absolute top-2.5 left-2.5 flex items-center gap-2 pointer-events-none">
+            <span className="px-2 py-0.5 rounded-lg bg-slate-950/75 backdrop-blur border border-white/10 text-[10px] font-mono text-slate-300">
+              {finish.name}
             </span>
-          </div>
-        )}
-
-        {/* 左手指カラー凡例（リズム演奏時・構え方ガイド時） */}
-        {(lesson.kind === 'rhythm-play' || lesson.kind === 'posture-guide') && (
-          <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur border border-white/10 text-[10px] sm:text-[11px] pointer-events-none max-w-[calc(100%-20px)]">
-            <span className="text-slate-400">指:</span>
-            {([1, 2, 3, 4] as const).map((f) => (
-              <span key={f} className="flex items-center gap-1">
-                <span
-                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full"
-                  style={{ backgroundColor: FINGER_META[f].color }}
-                />
-                <span className="text-slate-200 font-medium">
-                  {f}:{FINGER_META[f].label.slice(0, 2)}
-                </span>
+            {lesson.kind === 'rhythm-play' && currentChordSymbol && (
+              <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/20 backdrop-blur border border-cyan-400/40 text-xs font-mono font-black text-cyan-200">
+                CHORD: {currentChordSymbol}
               </span>
-            ))}
-          </div>
-        )}
-
-        {/* リアルタイムスコア表示（リズム演奏時） */}
-        {lesson.kind === 'rhythm-play' && (
-          <div className="absolute top-3 right-3 flex items-center gap-2 pointer-events-none">
-            {practiceMode === 'demo' ? (
-              <div className="px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur border border-cyan-400/30 text-right">
-                <div className="text-[10px] font-mono text-cyan-300 font-bold">DEMO MODE</div>
-                <div className="text-[11px] font-bold text-slate-300">お手本（クリア対象外）</div>
-              </div>
-            ) : (
-              <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur border border-white/10 text-right">
-                <div className="text-[10px] font-mono text-slate-400">
-                  {practiceMode === 'mic' ? 'MIC SCORE' : 'PRACTICE SCORE'}
-                </div>
-                <div className="text-sm font-mono font-black text-white">
-                  {score.toLocaleString()}
-                </div>
-              </div>
             )}
           </div>
-        )}
-      </div>
 
-      {/* ======== レッスン種別ごとのメインコンテンツ ======== */}
+          {/* 左下：左手指カラー凡例 */}
+          {(lesson.kind === 'rhythm-play' || lesson.kind === 'posture-guide') && (
+            <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 rounded-xl bg-slate-950/80 backdrop-blur border border-white/10 text-[10px] pointer-events-none">
+              <span className="text-slate-400">左手指:</span>
+              {([1, 2, 3, 4] as const).map((f) => (
+                <span key={f} className="flex items-center gap-1">
+                  <span
+                    className="w-2 h-2 rounded-full"
+                    style={{ backgroundColor: FINGER_META[f].color }}
+                  />
+                  <span className="text-slate-200 font-medium">
+                    {f}:{FINGER_META[f].label.slice(0, 2)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* 右上：スコアHUD */}
+          {lesson.kind === 'rhythm-play' && (
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-2 pointer-events-none">
+              {practiceMode === 'demo' ? (
+                <div className="px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur border border-cyan-400/30 text-right">
+                  <div className="text-[10px] font-mono text-cyan-300 font-bold">DEMO</div>
+                  <div className="text-[10px] text-slate-300">お手本再生</div>
+                </div>
+              ) : (
+                <div className="px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur border border-white/10 text-right">
+                  <div className="text-[9px] font-mono text-slate-400">
+                    {practiceMode === 'mic' ? 'MIC SCORE' : 'PRACTICE'}
+                  </div>
+                  <div className="text-sm font-mono font-black text-white">
+                    {score.toLocaleString()}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======== 3. レッスン種別ごとのメインコンテンツ ======== */}
 
       {/* A. World 0-1: ベース各部探索 */}
       {lesson.kind === 'explore-parts' && (
@@ -907,7 +1056,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <Sparkles className="w-8 h-8 text-cyan-400 mb-2" />
                 <h3 className="font-bold text-white">3Dベース上の光るピンをクリックしてみよう！</h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-md">
-                  全{BASS_PART_HOTSPOTS.length}か所のパーツを見つけるとクエストクリアになります。気になる場所から自由にタップしてみてください。
+                  全{BASS_PART_HOTSPOTS.length}か所のパーツを見つけるとクエストクリアになります。
                 </p>
               </div>
             )}
@@ -1000,32 +1149,119 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         />
       )}
 
-      {/* F. World 1〜5: 音ゲー連動リズム練習エンジン */}
+      {/* F. World 1〜5: 統合譜面デッキ（リズムレーン / TAB譜 / 五線譜+TAB / 五線譜）＆バンドセッション */}
       {lesson.kind === 'rhythm-play' && (
         <>
-          <RhythmHighway
-            notes={lesson.notes}
-            currentBeat={currentBeat}
-            totalBeats={lesson.totalBeats}
-            noteStates={noteStates}
-            lastJudgment={lastJudgment}
-            combo={combo}
-            onManualStringTrigger={(s) => handleManualPluck(s)}
-            showKeyboardHints={practiceMode === 'keyboard'}
-          />
+          {/* 譜面表示モード切替バー */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0F1420] border border-white/10">
+              <Layers className="w-3.5 h-3.5 text-cyan-400 mx-1.5 shrink-0" />
+              {SCORE_VIEW_OPTIONS.map((opt) => {
+                const isRecommended = lesson.recommendedViewMode === opt.id;
+                const isActive = scoreViewMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setScoreViewMode(opt.id)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-cyan-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <span className="hidden sm:inline">{opt.label}</span>
+                    <span className="sm:hidden">{opt.shortLabel}</span>
+                    {isRecommended && (
+                      <span
+                        className={`text-[9px] px-1 rounded font-mono font-black ${
+                          isActive
+                            ? 'bg-slate-950/20 text-slate-950'
+                            : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        推奨
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* コントロール・ドック */}
-          <div className="rounded-2xl bg-[#101521] border border-white/10 p-3 sm:p-4 space-y-3 sm:space-y-4">
-            <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-3">
-              {/* 再生・停止・リスタート */}
-              <div className="flex items-center gap-2">
+            {/* 譜面補助トグル（五線譜／TAB表示時のみ表示） */}
+            {scoreViewMode !== 'highway' && (
+              <div className="flex items-center gap-1.5 text-[11px]">
+                {(scoreViewMode === 'staff-tab' || scoreViewMode === 'staff') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNoteNames((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg border font-bold transition-colors cursor-pointer ${
+                      showNoteNames
+                        ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                        : 'bg-[#0F1420] border-white/10 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    音名(E/G/A): {showNoteNames ? 'ON' : 'OFF'}
+                  </button>
+                )}
+                {(scoreViewMode === 'staff-tab' || scoreViewMode === 'tab') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowFingers((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg border font-bold transition-colors cursor-pointer ${
+                      showFingers
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                        : 'bg-[#0F1420] border-white/10 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    左手指番号: {showFingers ? 'ON' : 'OFF'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 譜面本体 */}
+          {scoreViewMode === 'highway' ? (
+            <RhythmHighway
+              notes={lesson.notes}
+              currentBeat={currentBeat}
+              totalBeats={lesson.totalBeats}
+              noteStates={noteStates}
+              lastJudgment={lastJudgment}
+              combo={combo}
+              onManualStringTrigger={(s) => handleManualPluck(s)}
+              showKeyboardHints={practiceMode === 'keyboard'}
+            />
+          ) : (
+            <SheetMusicViewer
+              mode={scoreViewMode}
+              notes={lesson.notes}
+              chords={lesson.chords}
+              currentBeat={currentBeat}
+              totalBeats={lesson.totalBeats}
+              isPlaying={isPlaying}
+              noteStates={noteStates}
+              lastJudgment={lastJudgment}
+              combo={combo}
+              showNoteNames={showNoteNames}
+              showFingers={showFingers}
+              onPreviewNote={handlePreviewNote}
+            />
+          )}
+
+          {/* ======== 4. DAWスタイル・トランスポート＆バンドミキサー ======== */}
+          <div className="rounded-2xl bg-[#101521] border border-white/10 p-3 sm:p-3.5 space-y-2.5">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+              {/* 左：再生・リセット・ループ・速さ */}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition-all cursor-pointer"
+                  className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/25 transition-all cursor-pointer"
                 >
                   {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  {isPlaying ? '一時停止' : 'スタート'}
+                  {isPlaying ? '停止' : 'スタート'}
                 </button>
                 <button
                   type="button"
@@ -1038,7 +1274,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setLoopEnabled((v) => !v)}
-                  className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex items-center gap-1 px-3 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                     loopEnabled
                       ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                       : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
@@ -1047,14 +1283,30 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                   <Repeat className="w-3.5 h-3.5" />
                   ループ
                 </button>
+
+                <div className="flex items-center gap-2 bg-slate-900/70 px-3 py-2 rounded-xl border border-white/10">
+                  <span className="text-[11px] font-mono text-slate-400">速さ</span>
+                  <input
+                    type="range"
+                    min={50}
+                    max={100}
+                    step={5}
+                    value={tempoPercent}
+                    onChange={(e) => setTempoPercent(Number(e.target.value))}
+                    className="w-20 accent-cyan-400 cursor-pointer"
+                  />
+                  <span className="text-xs font-mono font-bold text-cyan-300 w-9 text-right">
+                    {tempoPercent}%
+                  </span>
+                </div>
               </div>
 
-              {/* 練習モード切替（お手本 / マイク実機判定 / タッチ＆キーボード） */}
+              {/* 中央：モード切替 */}
               <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 rounded-xl bg-[#080B12] border border-white/10">
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('demo')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     practiceMode === 'demo'
                       ? 'bg-cyan-500 text-slate-950'
                       : 'text-slate-400 hover:text-white'
@@ -1066,7 +1318,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('mic')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     practiceMode === 'mic'
                       ? 'bg-emerald-400 text-slate-950'
                       : 'text-slate-400 hover:text-white'
@@ -1078,20 +1330,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     <MicOff className="w-3.5 h-3.5 shrink-0" />
                   )}
                   マイク判定
-                  <span
-                    className={`hidden sm:inline text-[9px] font-black px-1.5 py-0.2 rounded ${
-                      practiceMode === 'mic'
-                        ? 'bg-slate-950/20 text-slate-950'
-                        : 'bg-emerald-500/20 text-emerald-300'
-                    }`}
-                  >
-                    クリア必須
-                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('keyboard')}
-                  className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     practiceMode === 'keyboard'
                       ? 'bg-purple-400 text-slate-950'
                       : 'text-slate-400 hover:text-white'
@@ -1102,28 +1345,28 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </button>
               </div>
 
-              {/* テンポ＆音源スイッチ */}
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <div className="flex-1 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 bg-slate-900/70 px-3 py-1.5 rounded-xl border border-white/10">
-                  <span className="text-[11px] font-mono text-slate-400 shrink-0">速さ</span>
-                  <input
-                    type="range"
-                    min={50}
-                    max={100}
-                    step={5}
-                    value={tempoPercent}
-                    onChange={(e) => setTempoPercent(Number(e.target.value))}
-                    className="w-24 sm:w-20 accent-cyan-400 cursor-pointer"
-                  />
-                  <span className="text-xs font-mono font-bold text-cyan-300 w-9 text-right">
-                    {tempoPercent}%
-                  </span>
-                </div>
+              {/* 右：バンド・ミキサー（リードギター＆コード / ドラム / ガイドベース） */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {hasBandGuitar && (
+                  <button
+                    type="button"
+                    onClick={() => setGuitarEnabled((v) => !v)}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                      guitarEnabled
+                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                        : 'bg-slate-900/40 border-white/5 text-slate-500'
+                    }`}
+                    title="リードギター＆コードバッキングのON/OFF"
+                  >
+                    <Guitar className="w-3.5 h-3.5" />
+                    ギター
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => setDrumsEnabled((v) => !v)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
                     drumsEnabled
                       ? 'bg-white/10 border-white/20 text-white'
                       : 'bg-slate-900/40 border-white/5 text-slate-500'
@@ -1136,39 +1379,41 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => setGuideBassEnabled((v) => !v)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
                     guideBassEnabled
                       ? 'bg-white/10 border-white/20 text-white'
                       : 'bg-slate-900/40 border-white/5 text-slate-500'
                   }`}
                 >
-                  {guideBassEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                  {guideBassEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  )}
                   ガイド音
                 </button>
               </div>
             </div>
 
-            {/* お手本モード案内バー */}
+            {/* モード別 1行ステータスバー */}
             {practiceMode === 'demo' && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 sm:px-4 py-2.5 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-400/20 text-xs">
                 <span className="text-cyan-100">
-                  <strong className="text-cyan-300">お手本モード（クリア対象外）</strong>
-                  ：お手本を再生しただけではクリアになりません。リズムを覚えたら「マイク判定」で演奏してクリアしましょう！
+                  <strong className="text-cyan-300">お手本モード</strong>：まずはギター＆ドラムとのバンドサウンドを聴いて曲を掴みましょう（クリアには「マイク判定」が必要）。
                 </span>
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('mic')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs transition-colors cursor-pointer shrink-0 flex items-center gap-1.5"
+                  className="px-3 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs cursor-pointer shrink-0 flex items-center gap-1"
                 >
                   <Mic className="w-3.5 h-3.5" />
-                  マイク判定へ切替
+                  マイク判定へ
                 </button>
               </div>
             )}
 
-            {/* マイク判定モード用ライブモニターバー */}
             {practiceMode === 'mic' && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 sm:px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="flex items-center gap-1.5 font-bold text-emerald-300">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -1189,7 +1434,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
                   <span className="text-slate-400">感度:</span>
                   <input
                     type="range"
@@ -1200,22 +1445,21 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onChange={(e) => onMicSensitivityChange(0.055 - Number(e.target.value))}
                     className="w-20 accent-emerald-400 cursor-pointer"
                   />
-                  <span className="text-[11px] text-slate-400 hidden sm:inline">
-                    Blackstarアンプに向けて弾くと反応◎
+                  <span className="text-[11px] text-slate-400 hidden md:inline">
+                    イヤホン併用でギター伴奏と干渉せず判定精度◎
                   </span>
                 </div>
               </div>
             )}
 
             {micError && (
-              <div className="px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-xs text-rose-200">
+              <div className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-400/30 text-xs text-rose-200">
                 {micError}
               </div>
             )}
 
-            {/* タッチ＆キーボード試奏モード：スマホでも親指で遊べる4弦パッド */}
             {practiceMode === 'keyboard' && (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="grid grid-cols-4 gap-2">
                   {([4, 3, 2, 1] as BassStringNumber[]).map((s) => {
                     const meta = BASS_STRINGS[s];
@@ -1224,34 +1468,29 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                         key={s}
                         type="button"
                         onPointerDown={() => handleManualPluck(s)}
-                        className="py-3.5 sm:py-3 rounded-xl font-mono font-black text-xs sm:text-sm border active:scale-95 transition-transform cursor-pointer select-none touch-manipulation"
+                        className="py-2.5 rounded-xl font-mono font-black text-xs sm:text-sm border active:scale-95 transition-transform cursor-pointer select-none touch-manipulation"
                         style={{
                           backgroundColor: `${meta.color}22`,
                           borderColor: `${meta.color}88`,
                           color: meta.color,
                         }}
                       >
-                        <div>
-                          {s}弦 {meta.name}
-                        </div>
-                        <div className="text-[10px] opacity-75 font-sans hidden sm:block">
-                          キー: {meta.keyHint}
-                        </div>
+                        {s}弦 {meta.name}
+                        <span className="hidden sm:inline text-[10px] opacity-75 ml-1.5 font-sans">
+                          [{meta.keyHint}]
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-400/25 text-[11px] sm:text-xs text-purple-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong className="text-purple-100">練習専用（クリア対象外）</strong>
-                    ：4弦パッドをタップ（PCは A / S / D / F / Space）でリズム確認できます。クリアには「マイク判定」が必要です。
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-purple-500/10 border border-purple-400/20 text-[11px] text-purple-200">
+                  <span>練習専用（PCキー A/S/D/F/Space 対応・クリアにはマイク判定が必要）</span>
                   <button
                     type="button"
                     onClick={() => handleSwitchMode('mic')}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] transition-colors cursor-pointer shrink-0"
+                    className="px-2.5 py-0.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black cursor-pointer"
                   >
-                    マイク判定へ切替
+                    マイク判定へ
                   </button>
                 </div>
               </div>
@@ -1260,29 +1499,77 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         </>
       )}
 
-      {/* コーチからの解説＆コツカード */}
-      <div className="rounded-2xl bg-[#0F1420] border border-white/10 p-4">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-            <Lightbulb className="w-5 h-5 text-amber-400" />
-          </div>
-          <div className="space-y-2 flex-1">
-            <p className="text-sm text-slate-200 leading-relaxed">{lesson.coachIntro}</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-              {lesson.tips.map((tip, idx) => (
-                <div
-                  key={idx}
-                  className="text-xs text-slate-400 bg-slate-900/60 border border-white/5 rounded-lg px-3 py-2 leading-relaxed"
-                >
-                  • {tip}
-                </div>
-              ))}
+      {/* ======== 5. 整理されたセッション解説＆読譜・演奏ガイド ======== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        {/* 左：曲の意図＆コード進行＆コーチ導入 */}
+        <div className="lg:col-span-7 rounded-2xl bg-[#0F1420] border border-white/10 p-4 space-y-3">
+          {lesson.songConcept && (
+            <div className="p-3 rounded-xl bg-gradient-to-r from-cyan-500/10 via-slate-900/80 to-amber-500/10 border border-cyan-400/25">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] font-mono font-bold text-cyan-300 flex items-center gap-1.5">
+                  <Music className="w-3.5 h-3.5" />
+                  セッションの意図＆バンド構成
+                </span>
+                {chordProgressionSummary.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {chordProgressionSummary.map((sym, idx) => (
+                      <React.Fragment key={`${sym}-${idx}`}>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-cyan-400/30 font-mono text-[10px] font-bold text-cyan-200">
+                          {sym}
+                        </span>
+                        {idx < chordProgressionSummary.length - 1 && (
+                          <span className="text-slate-600 text-[10px]">→</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-100 leading-relaxed">
+                {lesson.songConcept}
+              </p>
             </div>
+          )}
+
+          {lesson.readingGuide && (
+            <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-400/25 space-y-1.5">
+              <div className="text-xs font-bold text-purple-200 flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-purple-300" />
+                {lesson.readingGuide.title}
+              </div>
+              <ul className="space-y-1 text-xs text-slate-200">
+                {lesson.readingGuide.points.map((pt, idx) => (
+                  <li key={idx} className="leading-relaxed">
+                    • {pt}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{lesson.coachIntro}</p>
+        </div>
+
+        {/* 右：演奏のコツ */}
+        <div className="lg:col-span-5 rounded-2xl bg-[#0F1420] border border-white/10 p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+            <Lightbulb className="w-4 h-4" />
+            演奏＆上達のポイント
+          </div>
+          <div className="space-y-2">
+            {lesson.tips.map((tip, idx) => (
+              <div
+                key={idx}
+                className="text-xs text-slate-300 bg-slate-900/70 border border-white/5 rounded-xl px-3 py-2 leading-relaxed"
+              >
+                • {tip}
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* ======== 結果モーダル（クリア / クリア未達成 / お手本完了 / 試奏完了） ======== */}
+      {/* ======== 結果モーダル ======== */}
       {resultModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
           <div
@@ -1301,10 +1588,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
                 <h3 className="text-2xl font-black text-white mb-1">{lesson.title}</h3>
                 <p className="text-xs text-slate-400 mb-5">
-                  ナイスグルーヴ！一歩ずつ確実にベーシストへ近づいています！
+                  ナイスセッション！ギター＆ドラムと最高のグルーヴでした！
                 </p>
 
-                {/* ★評価 */}
                 <div className="flex items-center justify-center gap-3 mb-5">
                   {[1, 2, 3].map((s) => (
                     <Star
@@ -1345,7 +1631,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onClick={resetRun}
                     className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
                   >
-                    もう一度練習
+                    もう一度弾く
                   </button>
                   {hasNextLesson && onNextLesson ? (
                     <button
@@ -1378,10 +1664,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 </div>
                 <h3 className="text-xl font-black text-white mb-2">お手本の再生が完了しました</h3>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                  お手本の再生だけではステージクリアになりません。
+                  ギターとドラムの雰囲気は掴めましたか？
                   <br />
                   クリアするには<strong className="text-emerald-300">「マイク判定」モード</strong>
-                  に切り替えて、実機のベースで演奏してください！
+                  に切り替えて実機で演奏してください！
                 </p>
                 <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200 mb-5">
                   クリア条件：マイク判定で正答率 <strong>{MIN_CLEAR_ACCURACY}%</strong> 以上
@@ -1392,7 +1678,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onClick={resetRun}
                     className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
                   >
-                    もう一度お手本を聴く
+                    もう一度聴く
                   </button>
                   <button
                     type="button"
@@ -1400,7 +1686,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Mic className="w-4 h-4" />
-                    マイク判定で挑戦する
+                    マイク判定で挑戦
                   </button>
                 </div>
               </>
@@ -1414,17 +1700,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <h3 className="text-xl font-black text-white mb-1">タッチ試奏完了（クリア対象外）</h3>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
                   リズムの確認お疲れさまです！ステージクリアとXP獲得には
-                  <strong className="text-emerald-300">「マイク判定」モード</strong>での実機演奏が必要です。
+                  <strong className="text-emerald-300">「マイク判定」</strong>での実機演奏が必要です。
                 </p>
                 <div className="grid grid-cols-2 gap-2 mb-5">
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
-                    <div className="text-[10px] font-mono text-slate-400">PRACTICE ACCURACY</div>
+                    <div className="text-[10px] font-mono text-slate-400">ACCURACY</div>
                     <div className="text-lg font-mono font-black text-white">
                       {resultModal.accuracy}%
                     </div>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
-                    <div className="text-[10px] font-mono text-slate-400">PRACTICE SCORE</div>
+                    <div className="text-[10px] font-mono text-slate-400">SCORE</div>
                     <div className="text-lg font-mono font-black text-purple-300">
                       {resultModal.score}
                     </div>
@@ -1436,7 +1722,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onClick={resetRun}
                     className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
                   >
-                    もう一度試奏する
+                    もう一度試奏
                   </button>
                   <button
                     type="button"
@@ -1444,7 +1730,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <Mic className="w-4 h-4" />
-                    マイク判定で挑戦する
+                    マイク判定で挑戦
                   </button>
                 </div>
               </>
@@ -1458,7 +1744,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                 <h3 className="text-xl font-black text-white mb-1">あと少し！クリア未達成</h3>
                 <p className="text-xs text-slate-300 leading-relaxed mb-4">
                   クリアにはマイク判定で正答率 <strong>{MIN_CLEAR_ACCURACY}%以上</strong> が必要です。
-                  テンポをゆっくりにしたり、マイク感度を調整して再挑戦しよう！
+                  速さを75〜80%に落としたり、感度を調整して再挑戦しよう！
                 </p>
                 <div className="grid grid-cols-3 gap-2 mb-5">
                   <div className="p-3 rounded-xl bg-slate-900/80 border border-white/10">
@@ -1486,14 +1772,14 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
                     onClick={() => handleSwitchMode('demo')}
                     className="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-sm cursor-pointer"
                   >
-                    お手本を確認する
+                    お手本を確認
                   </button>
                   <button
                     type="button"
                     onClick={resetRun}
                     className="flex-1 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-400/25 cursor-pointer"
                   >
-                    もう一度挑戦する
+                    もう一度挑戦
                   </button>
                 </div>
               </>
