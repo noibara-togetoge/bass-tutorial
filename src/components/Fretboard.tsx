@@ -183,22 +183,22 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
             if (marker) {
               if (marker.role === 'root') {
+                fill = '#F43F5E';
+                textFill = '#FFFFFF';
+                radius = 12.5;
+              } else if (marker.role === 'active') {
                 fill = '#F59E0B';
                 textFill = '#0F172A';
                 radius = 12;
-              } else if (marker.role === 'active') {
+              } else if (marker.role === 'tone') {
                 fill = '#38BDF8';
                 textFill = '#0F172A';
-                radius = 12;
-              } else if (marker.role === 'tone') {
-                fill = '#10B981';
-                textFill = '#0F172A';
-                radius = 11;
+                radius = 11.5;
               } else {
-                fill = '#334155';
-                stroke = '#64748B';
-                textFill = '#F1F5F9';
-                radius = 10.5;
+                fill = '#10B981';
+                stroke = '#34D399';
+                textFill = '#052E16';
+                radius = 10;
               }
             }
 
