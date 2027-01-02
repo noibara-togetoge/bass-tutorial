@@ -1,0 +1,151 @@
+import type { BasicDrill } from '../types/bass';
+
+export const BASIC_DRILLS: BasicDrill[] = [
+  {
+    id: 'open-strings',
+    title: '開放弦ピッキング',
+    subtitle: '左手は使わず、右手の人差し指・中指を交互に動かして4本の弦を均等に鳴らす練習',
+    defaultBpm: 72,
+    totalBeats: 16,
+    fretRange: [0, 5],
+    tips: [
+      '右手の人差し指(I)と中指(M)を交互に使い、音量と音色を揃えます。',
+      '弾いた指がひとつ太い隣の弦に当たって止まる（アポヤンド）と音が安定します。',
+      '弦を移動するとき、直前に鳴らした弦の余韻をしっかりミュートしましょう。',
+    ],
+    notes: [
+      // 4弦 E (4拍)
+      { beat: 0, duration: 1, string: 4, fret: 0, finger: 0 },
+      { beat: 1, duration: 1, string: 4, fret: 0, finger: 0 },
+      { beat: 2, duration: 1, string: 4, fret: 0, finger: 0 },
+      { beat: 3, duration: 1, string: 4, fret: 0, finger: 0 },
+      // 3弦 A (4拍)
+      { beat: 4, duration: 1, string: 3, fret: 0, finger: 0 },
+      { beat: 5, duration: 1, string: 3, fret: 0, finger: 0 },
+      { beat: 6, duration: 1, string: 3, fret: 0, finger: 0 },
+      { beat: 7, duration: 1, string: 3, fret: 0, finger: 0 },
+      // 2弦 D (4拍)
+      { beat: 8, duration: 1, string: 2, fret: 0, finger: 0 },
+      { beat: 9, duration: 1, string: 2, fret: 0, finger: 0 },
+      { beat: 10, duration: 1, string: 2, fret: 0, finger: 0 },
+      { beat: 11, duration: 1, string: 2, fret: 0, finger: 0 },
+      // 1弦 G (4拍)
+      { beat: 12, duration: 1, string: 1, fret: 0, finger: 0 },
+      { beat: 13, duration: 1, string: 1, fret: 0, finger: 0 },
+      { beat: 14, duration: 1, string: 1, fret: 0, finger: 0 },
+      { beat: 15, duration: 1, string: 1, fret: 0, finger: 0 },
+    ],
+  },
+  {
+    id: 'chromatic',
+    title: 'クロマチック運指',
+    subtitle: '1フレットにつき1本の指（人・中・薬・小）を割り当てる定番の左手基礎練習',
+    defaultBpm: 68,
+    totalBeats: 16,
+    fretRange: [0, 5],
+    tips: [
+      'フレットの金属棒の「すぐ左側（ボディ寄り）」を押さえると軽い力で綺麗に鳴ります。',
+      '指を1本ずつ離さず、1→2→3→4と順番に押さえ足していくとフォームが崩れにくくなります。',
+      'キツければ5フレット〜8フレット付近から始めるとフレット幅が狭く楽に練習できます。',
+    ],
+    notes: [
+      { beat: 0, duration: 1, string: 4, fret: 1, finger: 1 },
+      { beat: 1, duration: 1, string: 4, fret: 2, finger: 2 },
+      { beat: 2, duration: 1, string: 4, fret: 3, finger: 3 },
+      { beat: 3, duration: 1, string: 4, fret: 4, finger: 4 },
+      { beat: 4, duration: 1, string: 3, fret: 1, finger: 1 },
+      { beat: 5, duration: 1, string: 3, fret: 2, finger: 2 },
+      { beat: 6, duration: 1, string: 3, fret: 3, finger: 3 },
+      { beat: 7, duration: 1, string: 3, fret: 4, finger: 4 },
+      { beat: 8, duration: 1, string: 2, fret: 1, finger: 1 },
+      { beat: 9, duration: 1, string: 2, fret: 2, finger: 2 },
+      { beat: 10, duration: 1, string: 2, fret: 3, finger: 3 },
+      { beat: 11, duration: 1, string: 2, fret: 4, finger: 4 },
+      { beat: 12, duration: 1, string: 1, fret: 1, finger: 1 },
+      { beat: 13, duration: 1, string: 1, fret: 2, finger: 2 },
+      { beat: 14, duration: 1, string: 1, fret: 3, finger: 3 },
+      { beat: 15, duration: 1, string: 1, fret: 4, finger: 4 },
+    ],
+  },
+  {
+    id: 'string-crossing',
+    title: '弦移動とミュート',
+    subtitle: '隣り合う弦・1本飛ばした弦を行き来しながら、不要な弦の共振を止める練習',
+    defaultBpm: 72,
+    totalBeats: 8,
+    fretRange: [0, 5],
+    tips: [
+      '細い弦へ移るときは、右手の親指や薬指を太い弦に触れさせて余計な音を止めます。',
+      '太い弦へ戻るときは、左手の指の腹で細い弦に軽く触れてミュートします。',
+      '速さよりも「1音だけクリアに鳴っている状態」を意識しましょう。',
+    ],
+    notes: [
+      { beat: 0, duration: 1, string: 4, fret: 3, finger: 3 },
+      { beat: 1, duration: 1, string: 3, fret: 3, finger: 3 },
+      { beat: 2, duration: 1, string: 2, fret: 3, finger: 3 },
+      { beat: 3, duration: 1, string: 1, fret: 3, finger: 3 },
+      { beat: 4, duration: 1, string: 4, fret: 3, finger: 3 },
+      { beat: 5, duration: 1, string: 2, fret: 3, finger: 3 },
+      { beat: 6, duration: 1, string: 3, fret: 3, finger: 3 },
+      { beat: 7, duration: 1, string: 1, fret: 3, finger: 3 },
+    ],
+  },
+  {
+    id: 'eighth-root',
+    title: '8分音符ルート刻み',
+    subtitle: '定番の4コード進行（C → G → A → F）のルート音を8分音符で均等に刻む練習',
+    defaultBpm: 80,
+    totalBeats: 8,
+    fretRange: [0, 5],
+    tips: [
+      '「1 と 2 と 3 と 4 と」の表拍と裏拍が同じ間隔・同じ音量になるよう意識します。',
+      'コードが変わる瞬間に音が途切れないよう、次の押弦位置を目で先に見ておきましょう。',
+    ],
+    notes: [
+      // C (3弦3F) x4
+      { beat: 0, duration: 0.5, string: 3, fret: 3, finger: 3 },
+      { beat: 0.5, duration: 0.5, string: 3, fret: 3, finger: 3 },
+      { beat: 1, duration: 0.5, string: 3, fret: 3, finger: 3 },
+      { beat: 1.5, duration: 0.5, string: 3, fret: 3, finger: 3 },
+      // G (4弦3F) x4
+      { beat: 2, duration: 0.5, string: 4, fret: 3, finger: 3 },
+      { beat: 2.5, duration: 0.5, string: 4, fret: 3, finger: 3 },
+      { beat: 3, duration: 0.5, string: 4, fret: 3, finger: 3 },
+      { beat: 3.5, duration: 0.5, string: 4, fret: 3, finger: 3 },
+      // A (3弦0F) x4
+      { beat: 4, duration: 0.5, string: 3, fret: 0, finger: 0 },
+      { beat: 4.5, duration: 0.5, string: 3, fret: 0, finger: 0 },
+      { beat: 5, duration: 0.5, string: 3, fret: 0, finger: 0 },
+      { beat: 5.5, duration: 0.5, string: 3, fret: 0, finger: 0 },
+      // F (4弦1F) x4
+      { beat: 6, duration: 0.5, string: 4, fret: 1, finger: 1 },
+      { beat: 6.5, duration: 0.5, string: 4, fret: 1, finger: 1 },
+      { beat: 7, duration: 0.5, string: 4, fret: 1, finger: 1 },
+      { beat: 7.5, duration: 0.5, string: 4, fret: 1, finger: 1 },
+    ],
+  },
+  {
+    id: 'octaves',
+    title: 'オクターブ練習',
+    subtitle: 'ルートと1オクターブ上（2本細い弦の2フレット先）を交互に弾く定番フォーム練習',
+    defaultBpm: 76,
+    totalBeats: 8,
+    fretRange: [0, 7],
+    tips: [
+      '低い音は人差し指(1)、高い音（オクターブ上）は小指(4)または薬指(3)で押さえます。',
+      '間の弦（弾かない弦）を左人差し指の腹で軽く触れてミュートすると綺麗に決まります。',
+    ],
+    notes: [
+      // G (4弦3F) - G (2弦5F)
+      { beat: 0, duration: 1, string: 4, fret: 3, finger: 1 },
+      { beat: 1, duration: 1, string: 2, fret: 5, finger: 4 },
+      { beat: 2, duration: 1, string: 4, fret: 3, finger: 1 },
+      { beat: 3, duration: 1, string: 2, fret: 5, finger: 4 },
+      // C (3弦3F) - C (1弦5F)
+      { beat: 4, duration: 1, string: 3, fret: 3, finger: 1 },
+      { beat: 5, duration: 1, string: 1, fret: 5, finger: 4 },
+      { beat: 6, duration: 1, string: 3, fret: 3, finger: 1 },
+      { beat: 7, duration: 1, string: 1, fret: 5, finger: 4 },
+    ],
+  },
+];

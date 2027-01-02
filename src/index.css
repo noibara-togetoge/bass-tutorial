@@ -3,7 +3,7 @@
 @layer base {
   body {
     font-family: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
-    background-color: #080a10;
+    background-color: #0d0f14;
     color: #f1f5f9;
   }
 
@@ -12,21 +12,20 @@
   }
 }
 
-/* スクロールバーの洗練スタイル */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #080a10;
+  background: #0d0f14;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #232834;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #333a4b;
 }
