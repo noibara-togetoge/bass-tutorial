@@ -1,17 +1,17 @@
 {
   "id": "./",
-  "name": "bass-tutorial — 3Dベース習得アプリ",
+  "name": "bass-tutorial",
   "short_name": "bass-tutorial",
-  "description": "Fender Jazz Bass風3Dモデルと音ゲー風カリキュラムで、完全初心者からスラップ・ベースソロ・フリージャムまで習得できるベース練習アプリ",
+  "description": "基本練習・タブ譜と五線譜の読み方・音楽理論に絞ったシンプルなベース練習アプリ",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#080A10",
-  "theme_color": "#080A10",
-  "categories": ["music", "education", "games"],
+  "background_color": "#0D0F14",
+  "theme_color": "#0D0F14",
+  "categories": ["music", "education"],
   "icons": [
     {
       "src": "./icons/icon-192.png",
